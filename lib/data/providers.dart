@@ -18,9 +18,9 @@ import 'repositories/repository.dart';
 // same interfaces. See BACKEND.md.
 // ───────────────────────────────────────────────────────────────────────────
 
-/// Build with `--dart-define=USE_FIREBASE=false` to use local on-device demo mode.
-/// Defaults to true for real Firebase production data. See BACKEND.md.
-const kUseFirebase = bool.fromEnvironment('USE_FIREBASE', defaultValue: true);
+/// Build with `--dart-define=USE_FIREBASE=true` to use Google sign-in and
+/// Firestore instead of the on-device demo data. See BACKEND.md.
+const kUseFirebase = bool.fromEnvironment('USE_FIREBASE');
 
 /// Overridden in main() once the store is opened.
 final localStoreProvider = Provider<LocalStore>(

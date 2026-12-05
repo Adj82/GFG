@@ -4,7 +4,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 const ORG_ID = 'gfg-kiit';
 
 const args = process.argv.slice(2);
-const presidentEmail = (args[0] || 'president@kiit.ac.in').toLowerCase();
+const presidentEmail = (args[0] || '2405508@kiit.ac.in').toLowerCase();
 const presidentName = args[1] || 'GFG President';
 
 console.log(`==> Initializing SocietyOS Firestore Bootstrap for Org: ${ORG_ID}`);

@@ -17,11 +17,10 @@ abstract final class Seed {
 
   /// Accounts shown on the sign-in screen in demo mode.
   static const demoAccounts = [
-    (label: 'President', email: '2105101@kiit.ac.in'),
-    (label: 'Technical Head', email: '2205140@kiit.ac.in'),
-    (label: 'App Dev Lead', email: '2205211@kiit.ac.in'),
-    (label: 'Member', email: '2305318@kiit.ac.in'),
-    (label: 'Applicant', email: '2405522@kiit.ac.in'),
+    (label: 'President', email: '2405508@kiit.ac.in'),
+    (label: 'Tech Head', email: '2430143@kiit.ac.in'),
+    (label: 'Sponsorship Head', email: '24155972@kiit.ac.in'),
+    (label: 'Event Head', email: '24051976@kiit.ac.in'),
   ];
 
   static Future<void> run(LocalStore store) async {
@@ -198,6 +197,16 @@ abstract final class Seed {
 
     final members = <Member>[
       m(
+        '2405508',
+        'President',
+        DefaultRoles.president,
+        year: 4,
+        joinedDaysAgo: 1100,
+        skills: ['Leadership', 'System design'],
+        bio:
+            'Running the chapter this year. Ask me about anything that’s stuck.',
+      ),
+      m(
         '2105101',
         'Aarav Mohanty',
         DefaultRoles.president,
@@ -219,6 +228,15 @@ abstract final class Seed {
         skills: ['Operations', 'React'],
       ),
       m(
+        '2430143',
+        'Tech Head',
+        DefaultRoles.technicalHead,
+        dept: tech,
+        joinedDaysAgo: 720,
+        skills: ['Flutter', 'Firebase', 'Kotlin'],
+        bio: 'Coordinating every tech domain.',
+      ),
+      m(
         '2205140',
         'Kabir Sinha',
         DefaultRoles.technicalHead,
@@ -228,6 +246,15 @@ abstract final class Seed {
         bio: 'Coordinating every tech domain. Builder of the chapter app.',
       ),
       m(
+        '24051976',
+        'Event Head',
+        DefaultRoles.eventHead,
+        dept: nonTech,
+        joinedDaysAgo: 710,
+        branch: 'CSCE',
+        skills: ['Events', 'Logistics'],
+      ),
+      m(
         '2205162',
         'Meera Nair',
         DefaultRoles.eventHead,
@@ -235,6 +262,15 @@ abstract final class Seed {
         joinedDaysAgo: 710,
         branch: 'CSCE',
         skills: ['Events', 'Logistics'],
+      ),
+      m(
+        '24155972',
+        'Sponsorship Head',
+        DefaultRoles.sponsorshipHead,
+        dept: nonTech,
+        joinedDaysAgo: 705,
+        branch: 'CSE',
+        skills: ['Partnerships', 'Negotiation'],
       ),
       m(
         '2205170',
