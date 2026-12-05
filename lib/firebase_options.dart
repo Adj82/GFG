@@ -20,10 +20,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.macOS:
         return macos;
       case TargetPlatform.windows:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions are not configured for windows - '
-          'you can reconfigure this by running the FlutterFire CLI.',
-        );
+        return windows;
       case TargetPlatform.linux:
         throw UnsupportedError(
           'DefaultFirebaseOptions are not configured for linux - '
@@ -37,37 +34,48 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: String.fromEnvironment('FIREBASE_API_KEY', defaultValue: 'AIzaSyDemoApiKeyForSocietyOS_GFG_KIIT'),
-    appId: String.fromEnvironment('FIREBASE_APP_ID', defaultValue: '1:100000000000:web:gfgkiitsocietyos'),
-    messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID', defaultValue: '100000000000'),
-    projectId: String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: 'gfg-kiit'),
-    authDomain: String.fromEnvironment('FIREBASE_AUTH_DOMAIN', defaultValue: 'gfg-kiit.firebaseapp.com'),
-    storageBucket: String.fromEnvironment('FIREBASE_STORAGE_BUCKET', defaultValue: 'gfg-kiit.appspot.com'),
+    apiKey: 'AIzaSyAgWzb7_k4xyVpuwf6k9J10T-6nqdY5ea8',
+    appId: '1:511895429566:web:ebf2075d43b7a9890099ef',
+    messagingSenderId: '511895429566',
+    projectId: 'gfgos-768a7',
+    authDomain: 'gfgos-768a7.firebaseapp.com',
+    storageBucket: 'gfgos-768a7.firebasestorage.app',
+    measurementId: 'G-ZE568WP96D',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: String.fromEnvironment('FIREBASE_API_KEY', defaultValue: 'AIzaSyDemoApiKeyForSocietyOS_GFG_KIIT'),
-    appId: String.fromEnvironment('FIREBASE_APP_ID', defaultValue: '1:100000000000:android:gfgkiitsocietyos'),
-    messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID', defaultValue: '100000000000'),
-    projectId: String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: 'gfg-kiit'),
-    storageBucket: String.fromEnvironment('FIREBASE_STORAGE_BUCKET', defaultValue: 'gfg-kiit.appspot.com'),
+    apiKey: 'AIzaSyAmDmvDIsu2GZMkAmamo5jzlcavW7F60gk',
+    appId: '1:511895429566:android:f5db9ca8a969c5670099ef',
+    messagingSenderId: '511895429566',
+    projectId: 'gfgos-768a7',
+    storageBucket: 'gfgos-768a7.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: String.fromEnvironment('FIREBASE_API_KEY', defaultValue: 'AIzaSyDemoApiKeyForSocietyOS_GFG_KIIT'),
-    appId: String.fromEnvironment('FIREBASE_APP_ID', defaultValue: '1:100000000000:ios:gfgkiitsocietyos'),
-    messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID', defaultValue: '100000000000'),
-    projectId: String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: 'gfg-kiit'),
-    storageBucket: String.fromEnvironment('FIREBASE_STORAGE_BUCKET', defaultValue: 'gfg-kiit.appspot.com'),
-    iosBundleId: 'com.gfg.kiit.societyos',
+    apiKey: 'AIzaSyB7xikqnrm4NVhMYApHTgxmR-ZKoj1wGyM',
+    appId: '1:511895429566:ios:4391f9ef1427c1220099ef',
+    messagingSenderId: '511895429566',
+    projectId: 'gfgos-768a7',
+    storageBucket: 'gfgos-768a7.firebasestorage.app',
+    iosClientId: '511895429566-57frt09vqraq5nqnmdjeq8tca39qvpht.apps.googleusercontent.com',
+    iosBundleId: 'com.example.gfghub',
+  );
+  static const FirebaseOptions macos = FirebaseOptions(
+    apiKey: 'AIzaSyB7xikqnrm4NVhMYApHTgxmR-ZKoj1wGyM',
+    appId: '1:511895429566:ios:4391f9ef1427c1220099ef',
+    messagingSenderId: '511895429566',
+    projectId: 'gfgos-768a7',
+    storageBucket: 'gfgos-768a7.firebasestorage.app',
+    iosClientId: '511895429566-57frt09vqraq5nqnmdjeq8tca39qvpht.apps.googleusercontent.com',
+    iosBundleId: 'com.example.gfghub',
   );
 
-  static const FirebaseOptions macos = FirebaseOptions(
-    apiKey: String.fromEnvironment('FIREBASE_API_KEY', defaultValue: 'AIzaSyDemoApiKeyForSocietyOS_GFG_KIIT'),
-    appId: String.fromEnvironment('FIREBASE_APP_ID', defaultValue: '1:100000000000:ios:gfgkiitsocietyos'),
-    messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID', defaultValue: '100000000000'),
-    projectId: String.fromEnvironment('FIREBASE_PROJECT_ID', defaultValue: 'gfg-kiit'),
-    storageBucket: String.fromEnvironment('FIREBASE_STORAGE_BUCKET', defaultValue: 'gfg-kiit.appspot.com'),
-    iosBundleId: 'com.gfg.kiit.societyos',
+  static const FirebaseOptions windows = FirebaseOptions(
+    apiKey: 'AIzaSyAgWzb7_k4xyVpuwf6k9J10T-6nqdY5ea8',
+    appId: '1:511895429566:web:adf19623772c1a7a0099ef',
+    messagingSenderId: '511895429566',
+    projectId: 'gfgos-768a7',
+    authDomain: 'gfgos-768a7.firebaseapp.com',
+    storageBucket: 'gfgos-768a7.firebasestorage.app',
+    measurementId: 'G-KTNJGHBFS9',
   );
 }

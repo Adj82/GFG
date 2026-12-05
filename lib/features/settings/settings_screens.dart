@@ -97,36 +97,61 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 if (kDemoMode) ...[
                   const SizedBox(height: Gap.xl),
-                  Text('Demo', style: context.text.titleMedium),
+                  Text('Backend & Storage', style: context.text.titleMedium),
                   const SizedBox(height: Gap.md),
                   Panel(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Row(
+                          children: [
+                            Icon(
+                              kUseFirebase
+                                  ? Icons.cloud_done_rounded
+                                  : Icons.phonelink_setup_rounded,
+                              color: kUseFirebase ? p.green : p.blue,
+                            ),
+                            const SizedBox(width: Gap.sm),
+                            Text(
+                              kUseFirebase
+                                  ? 'Firebase Cloud Backend (Live)'
+                                  : 'Local Demo Mode (On-Device)',
+                              style: context.text.titleSmall?.copyWith(
+                                color: kUseFirebase ? p.green : p.blue,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: Gap.xs),
                         Text(
-                          'Data lives on this device only until the backend is connected.',
+                          kUseFirebase
+                              ? 'Connected to Firestore & Firebase Auth under orgs/${org?.id ?? 'gfg-kiit'}.'
+                              : 'Data lives on this device only until backend is connected.',
                           style: context.text.bodyMedium,
                         ),
-                        const SizedBox(height: Gap.md),
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.restart_alt_rounded),
-                          label: const Text('Reset demo data'),
-                          onPressed: () async {
-                            final ok = await confirmDialog(
-                              context,
-                              title: 'Reset all data?',
-                              message:
-                                  'Everything you added will be replaced with fresh sample data and you will be signed out.',
-                              confirmLabel: 'Reset',
-                              destructive: true,
-                            );
-                            if (!ok) return;
-                            final store = ref.read(localStoreProvider);
-                            await ref.read(authActionsProvider).signOut();
-                            await store.clear();
-                            await Seed.run(store);
-                          },
-                        ),
+                        if (!kUseFirebase) ...[
+                          const SizedBox(height: Gap.md),
+                          OutlinedButton.icon(
+                            icon: const Icon(Icons.restart_alt_rounded),
+                            label: const Text('Reset demo data'),
+                            onPressed: () async {
+                              final ok = await confirmDialog(
+                                context,
+                                title: 'Reset all data?',
+                                message:
+                                    'Everything you added will be replaced with fresh sample data and you will be signed out.',
+                                confirmLabel: 'Reset',
+                                destructive: true,
+                              );
+                              if (!ok) return;
+                              final store = ref.read(localStoreProvider);
+                              await ref.read(authActionsProvider).signOut();
+                              await store.clear();
+                              await Seed.run(store);
+                            },
+                          ),
+                        ],
                       ],
                     ),
                   ),
