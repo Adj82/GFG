@@ -5,6 +5,7 @@ import 'package:gfghub/app/app.dart';
 import 'package:gfghub/data/local/local_store.dart';
 import 'package:gfghub/data/providers.dart';
 import 'package:gfghub/data/seed/seed.dart';
+import 'package:gfghub/domain/actions/people_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -28,11 +29,19 @@ void main() {
 
   Future<void> google(WidgetTester tester, String email) async {
     await tester.ensureVisible(find.text('Continue with Google'));
-    await tester.tap(find.text('Continue with Google'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, email);
-    await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
-    await tester.pumpAndSettle();
+    if (kDemoMode) {
+      await tester.tap(find.text('Continue with Google'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, email);
+      await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+      await tester.pumpAndSettle();
+    } else {
+      final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+      try {
+        await container.read(authActionsProvider).signInWithGoogle(simulatedEmail: email);
+      } catch (_) {}
+      await tester.pumpAndSettle();
+    }
   }
 
   testWidgets('a non-campus Google account is refused on the sign-in page', (

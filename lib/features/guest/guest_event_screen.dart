@@ -238,6 +238,54 @@ class GuestEventScreen extends ConsumerWidget {
                     ),
                   ),
                 ],
+                if (event.galleryUrls.isNotEmpty) ...[
+                  const SizedBox(height: Gap.lg),
+                  Text('Event Memories & Photos', style: context.text.titleMedium),
+                  const SizedBox(height: Gap.sm),
+                  SizedBox(
+                    height: 160,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: event.galleryUrls.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: Gap.sm),
+                      itemBuilder: (context, idx) {
+                        final url = event.galleryUrls[idx];
+                        return GestureDetector(
+                          onTap: () => showDialog<void>(
+                            context: context,
+                            builder: (_) => Dialog(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(Radii.md),
+                                child: Image.network(
+                                  url,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) => Container(
+                                    padding: const EdgeInsets.all(Gap.xl),
+                                    child: const Icon(Icons.broken_image_rounded, size: 48),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(Radii.md),
+                            child: Image.network(
+                              url,
+                              width: 220,
+                              height: 160,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Container(
+                                width: 220,
+                                color: p.surfaceAlt,
+                                child: const Icon(Icons.photo_rounded, size: 40),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

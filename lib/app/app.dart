@@ -8,7 +8,7 @@ import 'router.dart';
 
 /// Demo mode shows one-tap demo accounts on the sign-in screen and the
 /// "Reset demo data" setting. Turn off for a real release.
-const kDemoMode = true;
+const kDemoMode = false;
 
 class ThemeModeController extends Notifier<ThemeMode> {
   static const _key = 'themeMode';

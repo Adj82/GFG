@@ -399,6 +399,74 @@ class _Overview extends ConsumerWidget {
             Text(event.outcome, style: context.text.bodyLarge),
           ],
         ],
+        if (event.galleryUrls.isNotEmpty || past) ...[
+          const SizedBox(height: Gap.xl),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Memories & Gallery', style: context.text.titleMedium),
+              ),
+              if (access.can(Permission.manageEvents) || event.organizerIds.contains(access.me.id))
+                TextButton.icon(
+                  onPressed: () => _showAddPhotoSheet(context, ref, event),
+                  icon: const Icon(Icons.add_a_photo_rounded, size: 18),
+                  label: const Text('Add Photo'),
+                ),
+            ],
+          ),
+          const SizedBox(height: Gap.sm),
+          if (event.galleryUrls.isEmpty)
+            Panel(
+              child: Text(
+                'No photos added yet. Organisers can add memory photo URLs above.',
+                style: context.text.bodyMedium?.copyWith(color: p.inkMuted),
+              ),
+            )
+          else
+            SizedBox(
+              height: 160,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: event.galleryUrls.length,
+                separatorBuilder: (_, __) => const SizedBox(width: Gap.sm),
+                itemBuilder: (context, idx) {
+                  final url = event.galleryUrls[idx];
+                  return GestureDetector(
+                    onTap: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => Dialog(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(Radii.md),
+                          child: Image.network(
+                            url,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => Container(
+                              padding: const EdgeInsets.all(Gap.xl),
+                              child: const Icon(Icons.broken_image_rounded, size: 48),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(Radii.md),
+                      child: Image.network(
+                        url,
+                        width: 220,
+                        height: 160,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => Container(
+                          width: 220,
+                          color: p.surfaceAlt,
+                          child: const Icon(Icons.photo_rounded, size: 40),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+        ],
         const SizedBox(height: Gap.xl),
         Text('Discussion', style: context.text.titleMedium),
         const SizedBox(height: Gap.md),
@@ -893,5 +961,46 @@ class _People extends ConsumerWidget {
         ],
       ],
     );
+  }
+}
+
+Future<void> _showAddPhotoSheet(
+  BuildContext context,
+  WidgetRef ref,
+  SocietyEvent event,
+) async {
+  final controller = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Add Memory / Photo URL'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        decoration: const InputDecoration(
+          labelText: 'Photo / Image URL',
+          hintText: 'https://...',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Add Photo'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true && controller.text.trim().isNotEmpty) {
+    final updated = event.copyWith(
+      galleryUrls: [...event.galleryUrls, controller.text.trim()],
+    );
+    await ref.read(eventRepo).save(updated);
+    if (context.mounted) {
+      Toast.show(context, 'Photo memory added!');
+    }
   }
 }

@@ -691,6 +691,11 @@ abstract final class Seed {
         createdBy: u('2105101'),
         createdAt: day(-75),
         outcome: '340 students attended. 120 sign-ups for induction.',
+        galleryUrls: const [
+          'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800',
+          'https://images.unsplash.com/photo-1515187029135-18ee286d815b?w=800',
+          'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=800',
+        ],
       ),
       SocietyEvent(
         id: 'ev_dsa',
@@ -710,6 +715,10 @@ abstract final class Seed {
         createdBy: u('2205245'),
         createdAt: day(-40),
         outcome: '95 participants on day one, 60 finished all four days.',
+        galleryUrls: const [
+          'https://images.unsplash.com/photo-1531482615713-2afd69097998?w=800',
+          'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=800',
+        ],
       ),
       SocietyEvent(
         id: 'ev_flutter_intro',
@@ -728,6 +737,10 @@ abstract final class Seed {
         createdBy: u('2205211'),
         createdAt: day(-30),
         outcome: '82 attendees, 61 pushed their app to GitHub by the end.',
+        galleryUrls: const [
+          'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?w=800',
+          'https://images.unsplash.com/photo-1556761175-5973dc0f32e7?w=800',
+        ],
       ),
       SocietyEvent(
         id: 'ev_oss',

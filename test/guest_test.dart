@@ -508,16 +508,21 @@ void main() {
           await tester.tap(find.text('Member login'));
           await tester.pumpAndSettle();
           expect(router.state.matchedLocation, '/login');
-          await tester.enterText(
-            find.byType(TextFormField).at(0),
-            '2305318@kiit.ac.in',
-          );
-          await tester.enterText(
-            find.byType(TextFormField).at(1),
-            Seed.password,
-          );
-          await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
-          await tester.pumpAndSettle();
+          if (kDemoMode) {
+            await tester.enterText(
+              find.byType(TextFormField).at(0),
+              '2305318@kiit.ac.in',
+            );
+            await tester.enterText(
+              find.byType(TextFormField).at(1),
+              Seed.password,
+            );
+            await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+            await tester.pumpAndSettle();
+          } else {
+            await c.read(authActionsProvider).signInWithGoogle(simulatedEmail: '2305318@kiit.ac.in');
+            await tester.pumpAndSettle();
+          }
           expect(router.state.matchedLocation, '/home');
 
           // The game is also reachable from inside.

@@ -38,6 +38,7 @@ class SocietyEvent implements Entity {
     this.cancelled = false,
     this.isPublic = true,
     this.outcome = '',
+    this.galleryUrls = const [],
   });
 
   @override
@@ -81,6 +82,10 @@ class SocietyEvent implements Entity {
 
   /// Short write-up after the event, used in the term report.
   final String outcome;
+
+  /// Photo memories / gallery image URLs for past events.
+  final List<String> galleryUrls;
+
   final String createdBy;
   final DateTime createdAt;
 
@@ -108,6 +113,7 @@ class SocietyEvent implements Entity {
     bool? cancelled,
     bool? isPublic,
     String? outcome,
+    List<String>? galleryUrls,
   }) => SocietyEvent(
     id: id,
     title: title ?? this.title,
@@ -128,6 +134,7 @@ class SocietyEvent implements Entity {
     cancelled: cancelled ?? this.cancelled,
     isPublic: isPublic ?? this.isPublic,
     outcome: outcome ?? this.outcome,
+    galleryUrls: galleryUrls ?? this.galleryUrls,
     createdBy: createdBy,
     createdAt: createdAt,
   );
@@ -152,6 +159,7 @@ class SocietyEvent implements Entity {
     cancelled: j['cancelled'] as bool? ?? false,
     isPublic: j['isPublic'] as bool? ?? true,
     outcome: j['outcome'] as String? ?? '',
+    galleryUrls: readStrings(j['galleryUrls']),
     createdBy: j['createdBy'] as String,
     createdAt: readDate(j['createdAt']),
   );
@@ -177,6 +185,7 @@ class SocietyEvent implements Entity {
     'cancelled': cancelled,
     'isPublic': isPublic,
     'outcome': outcome,
+    'galleryUrls': galleryUrls,
     'createdBy': createdBy,
     'createdAt': writeDate(createdAt),
   };

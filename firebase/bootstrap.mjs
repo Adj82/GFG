@@ -117,15 +117,24 @@ async function run() {
     batch.set(orgRef.collection('roles').doc(r.id), r);
   }
 
-  // 4. Invite President
-  const inviteId = presidentEmail.replace(/[^a-z0-9]/g, '_');
-  batch.set(orgRef.collection('invites').doc(inviteId), {
-    id: inviteId,
-    email: presidentEmail,
-    roleId: 'president',
-    name: presidentName,
-    createdAt: new Date().toISOString()
-  });
+  // 4. Pre-Invite Core Members (Automatic Instant Login via Google)
+  const coreInvites = [
+    { email: presidentEmail, roleId: 'president', name: presidentName },
+    { email: '2430143@kiit.ac.in', roleId: 'technical_head', name: 'Tech Head' },
+    { email: '24155972@kiit.ac.in', roleId: 'sponsorship_head', name: 'Sponsorship Head' },
+    { email: '24051976@kiit.ac.in', roleId: 'event_head', name: 'Event Head' },
+  ];
+
+  for (const inv of coreInvites) {
+    const inviteId = inv.email.replace(/[^a-z0-9]/g, '_');
+    batch.set(orgRef.collection('invites').doc(inviteId), {
+      id: inviteId,
+      email: inv.email,
+      roleId: inv.roleId,
+      name: inv.name,
+      createdAt: new Date().toISOString()
+    });
+  }
 
   await batch.commit();
   console.log('==> Bootstrap completed successfully!');

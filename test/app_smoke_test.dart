@@ -7,6 +7,7 @@ import 'package:gfghub/app/router.dart';
 import 'package:gfghub/data/local/local_store.dart';
 import 'package:gfghub/data/providers.dart';
 import 'package:gfghub/data/seed/seed.dart';
+import 'package:gfghub/domain/actions/people_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<void> _loadFonts() async {
@@ -55,10 +56,16 @@ void main() {
     // Signed-out visitors land on the public home; members use the login button.
     await tester.tap(find.text('Member login'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), email);
-    await tester.enterText(find.byType(TextFormField).at(1), Seed.password);
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
-    await tester.pumpAndSettle();
+    if (kDemoMode) {
+      await tester.enterText(find.byType(TextFormField).at(0), email);
+      await tester.enterText(find.byType(TextFormField).at(1), Seed.password);
+      await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+      await tester.pumpAndSettle();
+    } else {
+      final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+      await container.read(authActionsProvider).signInWithGoogle(simulatedEmail: email);
+      await tester.pumpAndSettle();
+    }
     expect(tester.takeException(), isNull);
     return ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
   }
