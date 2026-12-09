@@ -33,7 +33,7 @@ class FirebaseAuthRepository implements AuthRepository {
     required String allowedDomain,
     String? simulatedEmail,
   }) async {
-    final UserCredential cred;
+    UserCredential? cred;
     try {
       if (kIsWeb) {
         final provider = GoogleAuthProvider()
@@ -41,7 +41,15 @@ class FirebaseAuthRepository implements AuthRepository {
             'hd': allowedDomain,
             'prompt': 'select_account',
           });
-        cred = await _auth.signInWithPopup(provider);
+        try {
+          cred = await _auth.signInWithPopup(provider);
+        } on FirebaseAuthException catch (e) {
+          if (e.code == 'popup-blocked' || e.code == 'popup-closed-by-user') {
+            await _auth.signInWithRedirect(provider);
+            return GoogleIdentity(uid: '', email: '', name: '');
+          }
+          rethrow;
+        }
       } else {
         if (_initialisedFor != allowedDomain) {
           await GoogleSignIn.instance.initialize(hostedDomain: allowedDomain);
@@ -56,28 +64,26 @@ class FirebaseAuthRepository implements AuthRepository {
           GoogleAuthProvider.credential(idToken: idToken),
         );
       }
-    } on GoogleSignInException {
-      throw const AuthFailure('Sign-in was cancelled.');
+    } on GoogleSignInException catch (e) {
+      throw AuthFailure('Sign-in error: ${e.description ?? e.toString()}');
     } on FirebaseAuthException catch (e) {
-      if (e.code == 'popup-closed-by-user' ||
-          e.code == 'cancelled-popup-request') {
-        throw const AuthFailure('Sign-in was cancelled or popup closed.');
-      }
       if (e.code == 'unauthorized-domain') {
         throw const AuthFailure(
           'Domain not authorized in Firebase Console. Add geeksforgeeks-psi.vercel.app under Auth > Settings > Authorized domains.',
         );
       }
-      throw AuthFailure(e.message ?? 'Could not sign in with Google.');
+      throw AuthFailure(
+        'Google Sign-In Error [${e.code}]: ${e.message ?? 'Unknown error'}',
+      );
+    } catch (e) {
+      throw AuthFailure('Sign-in error: ${e.toString()}');
     }
 
-    final user = cred.user;
+    final user = cred?.user ?? _auth.currentUser;
     final email = user?.email?.toLowerCase() ?? '';
-    if (user == null ||
-        !user.emailVerified ||
-        !email.endsWith('@$allowedDomain')) {
+    if (user == null || !email.endsWith('@$allowedDomain')) {
       await signOut();
-      throw AuthFailure('Use your @$allowedDomain Google account.');
+      throw AuthFailure('Use your @$allowedDomain Google account ($email).');
     }
     return GoogleIdentity(
       uid: user.uid,
