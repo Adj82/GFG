@@ -61,7 +61,12 @@ class FirebaseAuthRepository implements AuthRepository {
     } on FirebaseAuthException catch (e) {
       if (e.code == 'popup-closed-by-user' ||
           e.code == 'cancelled-popup-request') {
-        throw const AuthFailure('Sign-in was cancelled.');
+        throw const AuthFailure('Sign-in was cancelled or popup closed.');
+      }
+      if (e.code == 'unauthorized-domain') {
+        throw const AuthFailure(
+          'Domain not authorized in Firebase Console. Add geeksforgeeks-psi.vercel.app under Auth > Settings > Authorized domains.',
+        );
       }
       throw AuthFailure(e.message ?? 'Could not sign in with Google.');
     }
