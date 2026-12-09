@@ -428,7 +428,7 @@ class _Overview extends ConsumerWidget {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: event.galleryUrls.length,
-                separatorBuilder: (_, __) => const SizedBox(width: Gap.sm),
+                separatorBuilder: (_, _) => const SizedBox(width: Gap.sm),
                 itemBuilder: (context, idx) {
                   final url = event.galleryUrls[idx];
                   return GestureDetector(
@@ -440,7 +440,7 @@ class _Overview extends ConsumerWidget {
                           child: Image.network(
                             url,
                             fit: BoxFit.contain,
-                            errorBuilder: (_, __, ___) => Container(
+                            errorBuilder: (_, _, _) => Container(
                               padding: const EdgeInsets.all(Gap.xl),
                               child: const Icon(Icons.broken_image_rounded, size: 48),
                             ),
@@ -455,7 +455,7 @@ class _Overview extends ConsumerWidget {
                         width: 220,
                         height: 160,
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
+                        errorBuilder: (_, _, _) => Container(
                           width: 220,
                           color: p.surfaceAlt,
                           child: const Icon(Icons.photo_rounded, size: 40),

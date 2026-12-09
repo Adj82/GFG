@@ -10,7 +10,7 @@ typedef Json = Map<String, dynamic>;
 DateTime readDate(Object? v) {
   if (v is DateTime) return v;
   if (v == null) return DateTime.now();
-  if (v is Object && (v.runtimeType.toString().contains('Timestamp') || v is dynamic)) {
+  if (v.runtimeType.toString().contains('Timestamp')) {
     try {
       final dt = (v as dynamic).toDate();
       if (dt is DateTime) return dt;
