@@ -14,7 +14,11 @@ import '../repositories/repository.dart';
 /// email is outside the domain.
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository([FirebaseAuth? auth])
-    : _auth = auth ?? FirebaseAuth.instance;
+    : _auth = auth ?? FirebaseAuth.instance {
+    if (kIsWeb) {
+      _auth.getRedirectResult().catchError((_) => null);
+    }
+  }
 
   final FirebaseAuth _auth;
   String? _initialisedFor;
@@ -38,13 +42,14 @@ class FirebaseAuthRepository implements AuthRepository {
       if (kIsWeb) {
         final provider = GoogleAuthProvider()
           ..setCustomParameters({
-            'hd': allowedDomain,
             'prompt': 'select_account',
           });
         try {
           cred = await _auth.signInWithPopup(provider);
         } on FirebaseAuthException catch (e) {
-          if (e.code == 'popup-blocked' || e.code == 'popup-closed-by-user') {
+          if (e.code == 'popup-blocked' ||
+              e.code == 'popup-closed-by-user' ||
+              e.code == 'cancelled-popup-request') {
             await _auth.signInWithRedirect(provider);
             return GoogleIdentity(uid: '', email: '', name: '');
           }
