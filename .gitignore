@@ -45,3 +45,8 @@ app.*.map.json
 /android/app/release
 .vercel
 .env*
+/flutter
+/firebase/node_modules/
+/web_dist.tar.gz
+/_backup_*
+
