@@ -95,8 +95,17 @@ class FirebaseAuthRepository implements AuthRepository {
   // Password sign-in exists only for the on-device demo. In Firebase mode the
   // sign-in screen offers Google alone.
   @override
-  Future<String> signIn({required String email, required String password}) =>
-      throw const AuthFailure('Sign in with Google.');
+  Future<String> signIn({required String email, required String password}) async {
+    try {
+      final cred = await _auth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+      return cred.user!.uid;
+    } on FirebaseAuthException catch (e) {
+      throw AuthFailure(e.message ?? 'Sign in failed. Use Continue with Google.');
+    }
+  }
 
   @override
   Future<String> signUp({required String email, required String password}) =>
