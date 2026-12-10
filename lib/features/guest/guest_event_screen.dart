@@ -21,11 +21,9 @@ class GuestEventScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
-    final event = ref
-        .watch(eventsProvider)
-        .where((e) => e.id == eventId && e.isPublic)
-        .firstOrNull;
-    if (event == null) {
+    final pe = ref.watch(publicEventProvider(eventId));
+    final event = pe?.event;
+    if (pe == null || event == null) {
       return Scaffold(
         appBar: AppBar(),
         body: const Center(
@@ -38,21 +36,14 @@ class GuestEventScreen extends ConsumerWidget {
       );
     }
     final domains = ref.watch(domainMapProvider);
-    final regs = ref.watch(eventRegistrationsProvider(event.id)).length;
     final mine = ref.watch(myRegistrationProvider(event.id));
-    final left = RegistrationRules.spotsLeft(event, regs);
+    final left = pe.spotsLeft;
     final block = RegistrationRules.blockFor(
-      event,
-      guestCount: regs,
+      pe,
       alreadyRegistered: mine != null,
     );
     final past = event.isPast();
     final live = event.isLive();
-    final me = ref.watch(guestProfileProvider);
-    final leads =
-        mine != null &&
-        me != null &&
-        mine.email == me.email.trim().toLowerCase();
 
     String when() {
       final same =
@@ -83,32 +74,29 @@ class GuestEventScreen extends ConsumerWidget {
                       style: context.text.titleSmall,
                     ),
                     Text(
-                      leads
-                          ? 'Quote ${mine.reference} at the door'
-                          : '${mine.name} registered your team. Ref ${mine.reference}',
+                      'Quote ${mine.reference} at the door',
                       style: context.text.bodySmall,
                     ),
                   ],
                 ),
               ),
-              if (leads)
-                TextButton(
-                  onPressed: () async {
-                    final ok = await confirmDialog(
-                      context,
-                      title: mine.isTeam
-                          ? 'Cancel your team’s registration?'
-                          : 'Give up your seat?',
-                      message: mine.isTeam
-                          ? 'The whole team loses its place. You can register again while slots are left.'
-                          : 'You can register again while seats are left.',
-                      confirmLabel: 'Cancel registration',
-                      destructive: true,
-                    );
-                    if (ok) await ref.read(guestActionsProvider).cancel(mine);
-                  },
-                  child: const Text('Cancel'),
-                ),
+              TextButton(
+                onPressed: () async {
+                  final ok = await confirmDialog(
+                    context,
+                    title: mine.isTeam
+                        ? 'Cancel your team’s registration?'
+                        : 'Give up your seat?',
+                    message: mine.isTeam
+                        ? 'The whole team loses its place. You can register again while slots are left.'
+                        : 'You can register again while seats are left.',
+                    confirmLabel: 'Cancel registration',
+                    destructive: true,
+                  );
+                  if (ok) await ref.read(guestActionsProvider).cancel(mine);
+                },
+                child: const Text('Cancel'),
+              ),
             ],
           ),
         );
@@ -131,7 +119,7 @@ class GuestEventScreen extends ConsumerWidget {
       }
       return _Bar(
         child: FilledButton(
-          onPressed: () => showRegisterSheet(context, event),
+          onPressed: () => showRegisterSheet(context, pe),
           child: Text(live ? 'Register now' : 'Register for this event'),
         ),
       );
@@ -140,7 +128,7 @@ class GuestEventScreen extends ConsumerWidget {
     return AppPage(
       title: event.title,
       subtitle:
-          '${event.type.label}${event.domainId == null ? '' : ' · ${domains[event.domainId]?.name ?? ''}'}',
+          '${event.type.label}${domains[event.domainId]?.name == null ? '' : ' · ${domains[event.domainId]!.name}'}',
       bottomBar: bottom(),
       slivers: [
         PagePad(
@@ -240,7 +228,10 @@ class GuestEventScreen extends ConsumerWidget {
                 ],
                 if (event.galleryUrls.isNotEmpty) ...[
                   const SizedBox(height: Gap.lg),
-                  Text('Event Memories & Photos', style: context.text.titleMedium),
+                  Text(
+                    'Event Memories & Photos',
+                    style: context.text.titleMedium,
+                  ),
                   const SizedBox(height: Gap.sm),
                   SizedBox(
                     height: 160,
@@ -261,7 +252,10 @@ class GuestEventScreen extends ConsumerWidget {
                                   fit: BoxFit.contain,
                                   errorBuilder: (_, _, _) => Container(
                                     padding: const EdgeInsets.all(Gap.xl),
-                                    child: const Icon(Icons.broken_image_rounded, size: 48),
+                                    child: const Icon(
+                                      Icons.broken_image_rounded,
+                                      size: 48,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -277,7 +271,10 @@ class GuestEventScreen extends ConsumerWidget {
                               errorBuilder: (_, _, _) => Container(
                                 width: 220,
                                 color: p.surfaceAlt,
-                                child: const Icon(Icons.photo_rounded, size: 40),
+                                child: const Icon(
+                                  Icons.photo_rounded,
+                                  size: 40,
+                                ),
                               ),
                             ),
                           ),
@@ -319,7 +316,7 @@ class _Bar extends StatelessWidget {
   }
 }
 
-Future<void> showRegisterSheet(BuildContext context, SocietyEvent event) =>
+Future<void> showRegisterSheet(BuildContext context, PublicEvent event) =>
     showFormSheet<void>(context, builder: (_) => _RegisterForm(event: event));
 
 class _MemberFields {
@@ -337,7 +334,7 @@ class _MemberFields {
 class _RegisterForm extends ConsumerStatefulWidget {
   const _RegisterForm({required this.event});
 
-  final SocietyEvent event;
+  final PublicEvent event;
 
   @override
   ConsumerState<_RegisterForm> createState() => _RegisterFormState();
@@ -352,13 +349,13 @@ class _RegisterFormState extends ConsumerState<_RegisterForm> {
   late final _college = TextEditingController(text: _saved?.college ?? 'KIIT');
   final _team = TextEditingController();
   late final List<_MemberFields> _members = [
-    if (widget.event.isTeam)
-      for (var i = 0; i < widget.event.teamMin - 1; i++) _MemberFields(),
+    if (widget.event.event.isTeam)
+      for (var i = 0; i < widget.event.event.teamMin - 1; i++) _MemberFields(),
   ];
   var _busy = false;
   String? _error;
 
-  SocietyEvent get _e => widget.event;
+  SocietyEvent get _e => widget.event.event;
 
   @override
   void dispose() {
@@ -381,7 +378,7 @@ class _RegisterFormState extends ConsumerState<_RegisterForm> {
       await ref
           .read(guestActionsProvider)
           .register(
-            _e,
+            widget.event,
             GuestProfile(
               name: _name.text,
               email: _email.text,

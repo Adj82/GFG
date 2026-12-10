@@ -164,7 +164,7 @@ class MoreScreen extends ConsumerWidget {
                   _Item(
                     Icons.settings_rounded,
                     'Settings',
-                    'Appearance, password, sign out',
+                    'Appearance and sign out',
                     '/settings',
                   ),
                 ]),

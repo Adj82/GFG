@@ -15,6 +15,7 @@ import '../../data/providers.dart';
 import '../../domain/actions/finance_actions.dart';
 import '../../domain/expense_rules.dart';
 import 'fund_widgets.dart';
+import '../../core/widgets/file_view.dart';
 
 class ExpenseDetailScreen extends ConsumerWidget {
   const ExpenseDetailScreen({super.key, required this.expenseId});
@@ -233,6 +234,10 @@ class ExpenseDetailScreen extends ConsumerWidget {
                           icon: Icons.attach_file_rounded,
                           label: 'Receipt',
                           value: e.receiptName!,
+                          onTap: e.receiptRef == null
+                              ? null
+                              : () =>
+                                    openStoredFile(context, ref, e.receiptRef!),
                         ),
                       if (e.description.isNotEmpty)
                         InfoRow(

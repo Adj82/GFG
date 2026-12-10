@@ -6,13 +6,11 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/basics.dart';
-import '../../core/widgets/forms.dart';
 import '../../core/widgets/page.dart';
 import '../../data/derived.dart';
 import '../../data/providers.dart';
 import '../../data/seed/seed.dart';
 import '../../domain/actions/people_actions.dart';
-import '../auth/auth_screens.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -66,19 +64,6 @@ class SettingsScreen extends ConsumerWidget {
                   padding: EdgeInsets.zero,
                   child: Column(
                     children: [
-                      // Real accounts use Google, so there is no password.
-                      if (kDemoMode) ...[
-                        ListTile(
-                          leading: const Icon(Icons.lock_outline_rounded),
-                          title: const Text('Change password'),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: () => showFormSheet<void>(
-                            context,
-                            builder: (_) => const _PasswordForm(),
-                          ),
-                        ),
-                        Divider(color: p.line, height: 1),
-                      ],
                       ListTile(
                         leading: Icon(Icons.logout_rounded, color: p.red),
                         title: Text('Sign out', style: TextStyle(color: p.red)),
@@ -97,61 +82,36 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 if (kDemoMode) ...[
                   const SizedBox(height: Gap.xl),
-                  Text('Backend & Storage', style: context.text.titleMedium),
+                  Text('Sample data', style: context.text.titleMedium),
                   const SizedBox(height: Gap.md),
                   Panel(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Icon(
-                              kUseFirebase
-                                  ? Icons.cloud_done_rounded
-                                  : Icons.phonelink_setup_rounded,
-                              color: kUseFirebase ? p.green : p.blue,
-                            ),
-                            const SizedBox(width: Gap.sm),
-                            Text(
-                              kUseFirebase
-                                  ? 'Firebase Cloud Backend (Live)'
-                                  : 'Local Demo Mode (On-Device)',
-                              style: context.text.titleSmall?.copyWith(
-                                color: kUseFirebase ? p.green : p.blue,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: Gap.xs),
                         Text(
-                          kUseFirebase
-                              ? 'Connected to Firestore & Firebase Auth under orgs/${org?.id ?? 'gfg-kiit'}.'
-                              : 'Data lives on this device only until backend is connected.',
+                          'This offline build uses sample data kept on this device.',
                           style: context.text.bodyMedium,
                         ),
-                        if (!kUseFirebase) ...[
-                          const SizedBox(height: Gap.md),
-                          OutlinedButton.icon(
-                            icon: const Icon(Icons.restart_alt_rounded),
-                            label: const Text('Reset demo data'),
-                            onPressed: () async {
-                              final ok = await confirmDialog(
-                                context,
-                                title: 'Reset all data?',
-                                message:
-                                    'Everything you added will be replaced with fresh sample data and you will be signed out.',
-                                confirmLabel: 'Reset',
-                                destructive: true,
-                              );
-                              if (!ok) return;
-                              final store = ref.read(localStoreProvider);
-                              await ref.read(authActionsProvider).signOut();
-                              await store.clear();
-                              await Seed.run(store);
-                            },
-                          ),
-                        ],
+                        const SizedBox(height: Gap.md),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.restart_alt_rounded),
+                          label: const Text('Reset sample data'),
+                          onPressed: () async {
+                            final ok = await confirmDialog(
+                              context,
+                              title: 'Reset all data?',
+                              message:
+                                  'Everything you added will be replaced with fresh sample data and you will be signed out.',
+                              confirmLabel: 'Reset',
+                              destructive: true,
+                            );
+                            if (!ok) return;
+                            final store = ref.read(localStoreProvider);
+                            await ref.read(authActionsProvider).signOut();
+                            await store.clear();
+                            await Seed.run(store);
+                          },
+                        ),
                       ],
                     ),
                   ),
@@ -171,54 +131,6 @@ class SettingsScreen extends ConsumerWidget {
       ],
     );
   }
-}
-
-class _PasswordForm extends ConsumerStatefulWidget {
-  const _PasswordForm();
-
-  @override
-  ConsumerState<_PasswordForm> createState() => _PasswordFormState();
-}
-
-class _PasswordFormState extends ConsumerState<_PasswordForm> {
-  final _form = GlobalKey<FormState>();
-  final _a = TextEditingController();
-  final _b = TextEditingController();
-
-  @override
-  void dispose() {
-    _a.dispose();
-    _b.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FormSheet(
-    formKey: _form,
-    title: 'Change password',
-    submitLabel: 'Update password',
-    onSubmit: () async {
-      if (!_form.currentState!.validate()) return;
-      await ref.read(authActionsProvider).changePassword(_a.text);
-      if (!context.mounted) return;
-      Navigator.pop(context);
-      Toast.show(context, 'Password updated');
-    },
-    children: [
-      TextFormField(
-        controller: _a,
-        obscureText: true,
-        decoration: const InputDecoration(labelText: 'New password'),
-        validator: (v) => passwordProblem(v ?? ''),
-      ),
-      TextFormField(
-        controller: _b,
-        obscureText: true,
-        decoration: const InputDecoration(labelText: 'Repeat password'),
-        validator: (v) => v == _a.text ? null : 'Passwords don’t match.',
-      ),
-    ],
-  );
 }
 
 class AuditLogScreen extends ConsumerWidget {

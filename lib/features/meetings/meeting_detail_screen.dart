@@ -304,7 +304,7 @@ class MeetingDetailScreen extends ConsumerWidget {
       builder: (ctx) => FormSheet(
         title: 'Meeting minutes',
         submitLabel: 'Save minutes',
-        onSubmit: () => Navigator.pop(ctx, c.text.trim()),
+        onSubmit: () async => Navigator.pop(ctx, c.text.trim()),
         children: [
           TextField(
             controller: c,
@@ -337,7 +337,7 @@ class MeetingDetailScreen extends ConsumerWidget {
         builder: (ctx, set) => FormSheet(
           title: 'Add action item',
           submitLabel: 'Add',
-          onSubmit: () => Navigator.pop(ctx, c.text.trim().isNotEmpty),
+          onSubmit: () async => Navigator.pop(ctx, c.text.trim().isNotEmpty),
           children: [
             TextField(
               controller: c,

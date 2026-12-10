@@ -193,7 +193,6 @@ class _AnnouncementFormState extends ConsumerState<_AnnouncementForm> {
   String? _domainId;
   Department? _dept;
   var _pinned = false;
-  var _busy = false;
 
   @override
   void dispose() {
@@ -212,7 +211,6 @@ class _AnnouncementFormState extends ConsumerState<_AnnouncementForm> {
       Toast.show(context, 'Pick a department', error: true);
       return;
     }
-    setState(() => _busy = true);
     await ref
         .read(announcementActionsProvider)
         .post(
@@ -242,7 +240,6 @@ class _AnnouncementFormState extends ConsumerState<_AnnouncementForm> {
       formKey: _form,
       title: 'New announcement',
       submitLabel: 'Post',
-      busy: _busy,
       onSubmit: _submit,
       children: [
         TextFormField(

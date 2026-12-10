@@ -8,6 +8,7 @@ import '../../core/widgets/forms.dart';
 import '../../core/widgets/page.dart';
 import '../../data/providers.dart';
 import '../../domain/actions/people_actions.dart';
+import '../../core/utils/errors.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -62,25 +63,30 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final me = ref.read(currentMemberProvider);
     if (me == null || !_form.currentState!.validate()) return;
     setState(() => _busy = true);
-    await ref
-        .read(authActionsProvider)
-        .updateProfile(
-          me.copyWith(
-            name: _name.text.trim(),
-            phone: _phone.text.trim(),
-            branch: _branch.text.trim(),
-            bio: _bio.text.trim(),
-            year: _year,
-            skills: _skills.text
-                .split(',')
-                .map((s) => s.trim())
-                .where((s) => s.isNotEmpty)
-                .toList(),
-            github: _github.text.trim(),
-            linkedin: _linkedin.text.trim(),
+    final ok = await guarded(
+      context,
+      () => ref
+          .read(authActionsProvider)
+          .updateProfile(
+            me.copyWith(
+              name: _name.text.trim(),
+              phone: _phone.text.trim(),
+              branch: _branch.text.trim(),
+              bio: _bio.text.trim(),
+              year: _year,
+              skills: _skills.text
+                  .split(',')
+                  .map((s) => s.trim())
+                  .where((s) => s.isNotEmpty)
+                  .toList(),
+              github: _github.text.trim(),
+              linkedin: _linkedin.text.trim(),
+            ),
           ),
-        );
+    );
     if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) return;
     Toast.show(context, 'Profile saved');
     context.pop();
   }

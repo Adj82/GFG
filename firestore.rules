@@ -1,190 +1,296 @@
 rules_version = '2';
 
-// SocietyOS security rules.
+// SocietyOS security rules: the real enforcement behind lib/domain/access.dart.
 //
-// Mirrors lib/domain/access.dart and lib/domain/expense_rules.dart. The client
-// UI only *reflects* these rules; they are the real enforcement. Anything that
-// must be atomic or tamper-proof (expense transitions, attendance, audit,
-// notifications, account creation) is written by Cloud Functions with the Admin
-// SDK, so clients get read access at most.
+// Everything lives under orgs/{orgId}. Members sign in with Google and must
+// have a verified @kiit.ac.in email. Visitors who register for an event get a
+// silent anonymous account, which can touch only the visitor collections.
 //
-// The old rules let a signed-in user write their own `role`. That hole is
-// closed here: members can only edit a whitelist of profile fields.
+// Reads are written so that the app's queries (lib/data/providers.dart) are
+// provably allowed: "rules are not filters", so a query must ask only for
+// documents the rule accepts.
+//
+// Tested in firebase/test/rules.test.mjs against the emulator.
 
 service cloud.firestore {
   match /databases/{database}/documents {
     match /orgs/{orgId} {
 
       // ── Helpers ───────────────────────────────────────────────────────────
-      function me() {
-        return get(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid)).data;
+      function path(c, id) {
+        return /databases/$(database)/documents/orgs/$(orgId)/$(c)/$(id);
       }
-      // Google sign-in, campus accounts only. The client also asks Google for
-      // this domain, but this is the check that cannot be skipped.
-      function emailOk() {
-        return request.auth.token.email_verified == true &&
-          request.auth.token.email.lower().matches('.*@kiit[.]ac[.]in');
+      function email() { return request.auth.token.email.lower(); }
+      function signedIn() {
+        return request.auth != null &&
+          request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+          request.auth.token.email_verified == true &&
+          email().matches('.*@kiit[.]ac[.]in');
       }
-      function signedIn() { return request.auth != null && emailOk(); }
+      function me() { return get(path('members', request.auth.uid)).data; }
       function isMember() {
-        return signedIn() &&
-          exists(/databases/$(database)/documents/orgs/$(orgId)/members/$(request.auth.uid));
+        return signedIn() && exists(path('members', request.auth.uid));
       }
       function isActive() { return isMember() && me().status == 'active'; }
-      function role() {
-        return get(/databases/$(database)/documents/orgs/$(orgId)/roles/$(me().roleId)).data;
+      function role() { return get(path('roles', me().roleId)).data; }
+      function can(permission) {
+        return isActive() && permission in role().permissions;
       }
-      function can(permission) { return isActive() && permission in role().permissions; }
-      function societyWide() { return isActive() && role().scope == 'society'; }
+      function canAny(perms) {
+        return isActive() && role().permissions.hasAny(perms);
+      }
       function domainDept(domainId) {
-        return get(/databases/$(database)/documents/orgs/$(orgId)/domains/$(domainId)).data.department;
+        return get(path('domains', domainId)).data.department;
       }
-      // Does the signed-in person's scope reach this domain?
+      function myDept() {
+        return me().get('department', null) != null
+          ? me().department
+          : (me().get('domainId', null) != null ? domainDept(me().domainId) : null);
+      }
+      // Does the signed-in person's scope reach this domain? (Access.reaches)
       function reaches(domainId) {
-        return societyWide() ||
-          (role().scope == 'department' && domainId != null && domainDept(domainId) == me().department) ||
-          (role().scope == 'domain' && domainId != null && domainId == me().domainId);
+        return role().scope == 'society' ||
+          (domainId != null && role().scope == 'department' && domainDept(domainId) == myDept()) ||
+          (domainId != null && role().scope == 'domain' && domainId == me().get('domainId', null));
       }
-      function canIn(permission, domainId) { return can(permission) && reaches(domainId); }
-      // Join requests: the domain lead for their domain, and the whole core
-      // team for every domain (they hold viewAllDomains).
+      function canIn(permission, domainId) {
+        return can(permission) && reaches(domainId);
+      }
+      // Join requests: the domain lead for their domain, the core team for all.
       function canReview(domainId) {
-        return can('approveMembers') && (can('viewAllDomains') || reaches(domainId));
+        return can('approveMembers') &&
+          (can('viewAllDomains') || role().scope == 'society' || reaches(domainId));
       }
-      // Suspending: core can suspend anyone; a lead only plain members of
-      // their own domain. Mirrors Access.canSuspend.
+      // Core can suspend anyone; a lead only plain members of their domain.
       function canSuspend(target) {
         return can('suspendAnyone') ||
           (can('suspendMembers') && target.roleId == 'member' &&
-           target.domainId != null && target.domainId == me().domainId);
+           target.get('domainId', null) != null &&
+           target.domainId == me().get('domainId', null));
       }
+      function onlyChanges(keys) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+      }
+      function changes(keys) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasAny(keys);
+      }
+      function nowMs() { return request.time.toMillis(); }
 
-      // ── Organisation, roles, domains (anything not matched below is denied) ──
-
+      // ── Organisation, domains, roles ─────────────────────────────────────
       match /meta/{id} {
-        allow read: if signedIn();            // org name, term, recruitment flag
-        allow write: if false;                // Cloud Functions only (term rollover, recruitment toggle)
+        allow read: if signedIn();
+        // Recruitment switch (manageMembers) and term handover (manageTerm).
+        allow update: if canAny(['manageMembers', 'manageTerm']);
+        allow create, delete: if false;
       }
-      match /domains/{id} { allow read: if signedIn(); allow write: if false; }
+      match /domains/{id} {
+        allow read: if signedIn();
+        allow write: if false;                // set up by firebase/bootstrap.mjs
+      }
       match /roles/{id} {
         allow read: if signedIn();
         allow write: if can('manageRoles');
       }
 
-      // ── Invites ──────────────────────────────────────────────────────────
-      // The President/VP adds a lead or core member by email. That person
-      // claims it by signing in with Google: the invite becomes their member
-      // record and is deleted.
-      match /invites/{email} {
-        allow read: if signedIn() &&
-          (request.auth.token.email.lower() == email || can('manageMembers'));
-        allow create: if can('manageMembers');
-        allow delete: if can('manageMembers') ||
-          (signedIn() && request.auth.token.email.lower() == email);
+      // ── Invites: leads and core added before their first sign-in ─────────
+      match /invites/{inviteEmail} {
+        allow read: if signedIn() && (email() == inviteEmail || can('manageMembers'));
+        allow create: if can('manageMembers') && request.resource.data.id == inviteEmail;
+        allow delete: if can('manageMembers') || (signedIn() && email() == inviteEmail);
       }
 
       // ── Members ──────────────────────────────────────────────────────────
       match /members/{uid} {
-        allow read: if isActive() || (signedIn() && request.auth.uid == uid);
+        allow get: if signedIn() && (request.auth.uid == uid || isActive());
+        allow list: if isActive();
         allow create: if signedIn() && request.auth.uid == uid &&
-          request.resource.data.email.lower() == request.auth.token.email.lower() && (
-            // Self sign-up creates a *pending* applicant only. Never a role.
+          request.resource.data.id == uid &&
+          request.resource.data.email == email() && (
+            // Self sign-up: a pending applicant, never a role.
             (request.resource.data.status == 'pending' &&
              request.resource.data.roleId == 'member') ||
             // Claiming an invite: exactly the role the President/VP set.
-            (exists(/databases/$(database)/documents/orgs/$(orgId)/invites/$(request.auth.token.email.lower())) &&
+            (exists(path('invites', email())) &&
              request.resource.data.status == 'active' &&
-             request.resource.data.roleId == get(/databases/$(database)/documents/orgs/$(orgId)/invites/$(request.auth.token.email.lower())).data.roleId)
+             request.resource.data.roleId == get(path('invites', email())).data.roleId &&
+             request.resource.data.get('domainId', null) == get(path('invites', email())).data.get('domainId', null))
           );
-        allow update:
-          // Members edit only their own profile fields.
-          if (request.auth.uid == uid && isActive() &&
-              request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['name', 'phone', 'year', 'branch', 'bio', 'skills', 'github', 'linkedin']))
+        allow update: if
+          // Your own profile fields (also allowed while pending).
+          (request.auth.uid == uid && isMember() &&
+            onlyChanges(['name', 'phone', 'year', 'branch', 'bio', 'skills',
+                         'github', 'linkedin']))
           // A reviewer accepts or declines a pending applicant.
-          || (canReview(resource.data.domainId) && resource.data.status == 'pending' &&
+          || (resource.data.status == 'pending' && canReview(resource.data.get('domainId', null)) &&
+              canReview(request.resource.data.get('domainId', null)) &&
               request.resource.data.status in ['active', 'rejected'] &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'domainId']))
+              onlyChanges(['status', 'domainId']))
           // Suspend or restore. Never yourself.
           || (request.auth.uid != uid && canSuspend(resource.data) &&
               request.resource.data.status in ['active', 'disabled'] &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'disabledAt']))
+              onlyChanges(['status', 'disabledAt']))
           // Role changes and term handover.
-          || (can('manageMembers') &&
-              request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt']));
+          || (can('manageMembers') && request.auth.uid != uid &&
+              onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt']))
+          || (can('manageTerm') &&
+              onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt']));
         allow delete: if false;               // history is never deleted
       }
 
       match /applications/{id} {
-        allow read: if signedIn() && (request.auth.uid == resource.data.memberId ||
-          canReview(resource.data.domainId));
-        allow create: if signedIn() && request.auth.uid == request.resource.data.memberId &&
+        allow get: if signedIn() && (request.auth.uid == id ||
+          canReview(resource.data.get('domainId', null)));
+        allow list: if canReview(resource.data.get('domainId', null));
+        allow create: if signedIn() && id == request.auth.uid &&
+          request.resource.data.memberId == request.auth.uid &&
           request.resource.data.stage == 'applied';
-        allow update: if canReview(resource.data.domainId) &&
-          !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberId', 'domainId']));
+        allow update: if canReview(resource.data.get('domainId', null)) &&
+          !changes(['memberId', 'domainId']);
       }
 
       // ── Tasks ────────────────────────────────────────────────────────────
       match /tasks/{id} {
-        allow read: if isActive() && (resource.data.domainId == null
-          ? true : (reaches(resource.data.domainId) || resource.data.domainId == me().domainId
-                    || request.auth.uid in resource.data.assigneeIds));
-        allow create: if canIn('assignTasks', request.resource.data.domainId) &&
+        allow read: if isActive();
+        allow create: if canIn('assignTasks', request.resource.data.get('domainId', null)) &&
           request.resource.data.createdBy == request.auth.uid;
-        allow update: if (canIn('assignTasks', resource.data.domainId)) ||
-          // Assignees may only move status, tick checklist items and comment-adjacent fields.
-          (request.auth.uid in resource.data.assigneeIds &&
-            request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['status', 'checklist', 'updatedAt', 'completedAt']));
-        allow delete: if canIn('assignTasks', resource.data.domainId);
+        allow update: if (canIn('assignTasks', resource.data.get('domainId', null)) &&
+            canIn('assignTasks', request.resource.data.get('domainId', null))) ||
+          // Assignees move their own work along.
+          (isActive() && request.auth.uid in resource.data.assigneeIds &&
+            onlyChanges(['status', 'checklist', 'updatedAt', 'completedAt']));
+        allow delete: if canIn('assignTasks', resource.data.get('domainId', null));
       }
 
-      // ── Events and attendance ────────────────────────────────────────────
+      // ── Events ───────────────────────────────────────────────────────────
+      function organises(eventData) {
+        return isActive() && request.auth.uid in eventData.get('organizerIds', []);
+      }
       match /events/{id} {
         allow read: if isActive();
-        allow create: if canIn('manageEvents', request.resource.data.domainId);
-        allow update: if canIn('manageEvents', resource.data.domainId) ||
-          request.auth.uid in resource.data.organizerIds ||
-          // Anyone active may RSVP: only the rsvp list may change.
-          (isActive() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rsvpIds']));
-        // checkInSecret must never be readable by attendees: store it in
-        // events/{id}/private/secret and deny reads there (see BACKEND.md).
-      }
-      // What signed-out visitors see: a mirror of events marked isPublic, kept
-      // by a function. It holds no budget, organisers or secrets, so it can be
-      // read without signing in.
-      match /publicEvents/{id} {
-        allow read: if true;
-        allow write: if false;
-      }
-      // Guest sign-ups. Created only by the callable `registerForEvent` (App
-      // Check, rate limit, seat check in a transaction). Organisers read them.
-      match /registrations/{id} {
-        allow read: if can('manageEvents') ||
-          (isActive() &&
-            request.auth.uid in get(/databases/$(database)/documents/orgs/$(orgId)/events/$(resource.data.eventId)).data.organizerIds);
-        allow write: if false;
+        allow create: if canIn('manageEvents', request.resource.data.get('domainId', null)) &&
+          request.resource.data.createdBy == request.auth.uid;
+        allow update: if canIn('manageEvents', resource.data.get('domainId', null)) ||
+          organises(resource.data) ||
+          // Anyone active may RSVP: only their own id in or out.
+          (isActive() && onlyChanges(['rsvpIds']) &&
+            request.resource.data.rsvpIds.toSet().size() == request.resource.data.rsvpIds.size() &&
+            request.resource.data.rsvpIds.toSet().difference(resource.data.rsvpIds.toSet())
+              .union(resource.data.rsvpIds.toSet().difference(request.resource.data.rsvpIds.toSet()))
+              .hasOnly([request.auth.uid]));
+        allow delete: if false;
       }
       match /attendance/{id} {
         allow read: if isActive();
-        // The app checks the rotating code before writing. Harden with a
-        // callable `checkIn` once Cloud Functions are added.
+        // The app checks the rotating check-in code before writing.
         allow create: if isActive() &&
-          (request.resource.data.memberId == request.auth.uid || can('manageEvents'));
-        allow delete: if can('manageEvents');
+          (request.resource.data.memberId == request.auth.uid ||
+           canAny(['manageEvents', 'scheduleMeetings']));
+        allow delete: if canAny(['manageEvents', 'scheduleMeetings']);
       }
 
-      // ── Announcements, meetings, vault ───────────────────────────────────
+      // ── Visitor area ─────────────────────────────────────────────────────
+      // A copy of each public event without budget, organisers or secrets,
+      // readable without signing in. `guests` counts registrations.
+      match /publicEvents/{eventId} {
+        function event() { return get(path('events', eventId)).data; }
+        function regAfter() {
+          return getAfter(path('registrations', request.resource.data.lastReg));
+        }
+        allow read: if true;
+        // Organisers keep the copy in step with the event.
+        allow create, update: if exists(path('events', eventId)) &&
+          (canIn('manageEvents', event().get('domainId', null)) || organises(event())) &&
+          (resource == null || !changes(['guests', 'lastReg']));
+        // A member's RSVP: only the count, and it must match the event.
+        allow update: if isActive() && onlyChanges(['rsvps']) &&
+          request.resource.data.rsvps == getAfter(path('events', eventId)).data.rsvpIds.size();
+        // A visitor takes or returns a place, in the same batch as the
+        // registration itself.
+        allow update: if request.auth != null && onlyChanges(['guests', 'lastReg']) &&
+          request.resource.data.lastReg is string && (
+            (request.resource.data.guests == resource.data.get('guests', 0) + 1 &&
+             !exists(path('registrations', request.resource.data.lastReg)) &&
+             regAfter().data.ownerId == request.auth.uid &&
+             regAfter().data.eventId == eventId) ||
+            (request.resource.data.guests == resource.data.get('guests', 0) - 1 &&
+             !existsAfter(path('registrations', request.resource.data.lastReg)) &&
+             get(path('registrations', request.resource.data.lastReg)).data.ownerId == request.auth.uid &&
+             get(path('registrations', request.resource.data.lastReg)).data.eventId == eventId)
+          );
+      }
+
+      // Registrations (random ids). Only the device that made one (its
+      // anonymous account) or event managers can see it. Every email on it
+      // must hold a lock written in the same batch; teams are at most 6.
+      function lockOk(d, i, rid) {
+        return d.emails.size() <= i || (
+          d.emails[i] == d.emails[i].lower() &&
+          getAfter(path('registrationEmails', d.eventId + '_' + d.emails[i])).data.regId == rid);
+      }
+      match /registrations/{regId} {
+        function pe() { return get(path('publicEvents', request.resource.data.eventId)).data; }
+        function peAfter() { return getAfter(path('publicEvents', request.resource.data.eventId)).data; }
+        allow get: if request.auth != null &&
+          (resource.data.ownerId == request.auth.uid || can('manageEvents'));
+        allow list: if request.auth != null &&
+          (resource.data.ownerId == request.auth.uid || can('manageEvents'));
+        allow create: if request.auth != null &&
+          request.resource.data.ownerId == request.auth.uid &&
+          request.resource.data.id == regId &&
+          request.resource.data.emails is list &&
+          request.resource.data.emails.size() <= 6 &&
+          request.resource.data.emails.toSet().size() == request.resource.data.emails.size() &&
+          request.resource.data.emails.size() >= pe().get('teamMin', 1) &&
+          request.resource.data.emails.size() <= pe().get('teamMax', 1) &&
+          request.resource.data.emails[0] == request.resource.data.email &&
+          pe().isPublic == true && pe().cancelled == false &&
+          pe().endsAtMs > nowMs() &&
+          peAfter().guests == pe().get('guests', 0) + 1 &&
+          peAfter().lastReg == regId &&
+          (pe().get('capacity', null) == null ||
+            peAfter().guests + pe().get('rsvps', 0) <= pe().capacity) &&
+          lockOk(request.resource.data, 0, regId) && lockOk(request.resource.data, 1, regId) &&
+          lockOk(request.resource.data, 2, regId) && lockOk(request.resource.data, 3, regId) &&
+          lockOk(request.resource.data, 4, regId) && lockOk(request.resource.data, 5, regId);
+        allow update: if false;
+        allow delete: if request.auth != null && (
+          (resource.data.ownerId == request.auth.uid &&
+            getAfter(path('publicEvents', resource.data.eventId)).data.guests ==
+              get(path('publicEvents', resource.data.eventId)).data.guests - 1) ||
+          can('manageEvents'));
+      }
+
+      // One lock per person per event ({eventId}_{email}), so nobody is on
+      // two teams. Writing a lock that exists is an update, which is refused.
+      match /registrationEmails/{lockId} {
+        function regAfter() { return getAfter(path('registrations', request.resource.data.regId)).data; }
+        allow read: if false;
+        allow create: if request.auth != null &&
+          request.resource.data.ownerId == request.auth.uid &&
+          regAfter().ownerId == request.auth.uid &&
+          request.resource.data.email in regAfter().emails &&
+          lockId == regAfter().eventId + '_' + request.resource.data.email;
+        allow update: if false;
+        allow delete: if request.auth != null &&
+          ((resource.data.ownerId == request.auth.uid &&
+            !existsAfter(path('registrations', resource.data.regId))) ||
+           can('manageEvents'));
+      }
+
+      // ── Announcements, meetings, vault, files, comments ──────────────────
       match /announcements/{id} {
-        allow read: if isActive();            // audience filtering happens in the query + UI; tighten per audience if needed
+        allow read: if isActive();
         allow create: if can('postAnnouncements') &&
           request.resource.data.authorId == request.auth.uid;
-        allow update: if (can('postAnnouncements') && resource.data.authorId == request.auth.uid) ||
-          societyWide() ||
-          // Anyone may add themselves to readBy.
-          (isActive() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']));
-        allow delete: if can('postAnnouncements') && (resource.data.authorId == request.auth.uid || societyWide());
+        allow update: if (can('postAnnouncements') &&
+            (resource.data.authorId == request.auth.uid || role().scope == 'society')) ||
+          // Anyone may mark it read: only their own id added.
+          (isActive() && onlyChanges(['readBy']) &&
+            request.resource.data.readBy.toSet().hasAll(resource.data.readBy) &&
+            request.resource.data.readBy.toSet().difference(resource.data.readBy.toSet())
+              .hasOnly([request.auth.uid]));
+        allow delete: if can('postAnnouncements') &&
+          (resource.data.authorId == request.auth.uid || role().scope == 'society');
       }
       match /meetings/{id} {
         allow read: if isActive();
@@ -194,6 +300,14 @@ service cloud.firestore {
         allow read: if isActive();
         allow write: if can('manageVault');
       }
+      // Receipts and vault files, stored inline (no Cloud Storage needed).
+      match /files/{id} {
+        allow read: if isActive();
+        allow create: if isActive() && request.resource.data.ownerId == request.auth.uid &&
+          request.resource.data.size <= 716800;
+        allow delete: if isActive() &&
+          (resource.data.ownerId == request.auth.uid || can('manageVault'));
+      }
       match /comments/{id} {
         allow read: if isActive();
         allow create: if isActive() && request.resource.data.authorId == request.auth.uid;
@@ -201,36 +315,39 @@ service cloud.firestore {
       }
 
       // ── Money ────────────────────────────────────────────────────────────
+      function financeReader() {
+        return canAny(['viewWallet', 'viewScopedFinance', 'reviewExpense',
+                       'verifyExpense', 'approveExpense', 'reimburse']);
+      }
       match /expenses/{id} {
-        allow read: if isActive() && (
-          resource.data.submittedBy == request.auth.uid ||
-          can('viewWallet') ||
-          (can('viewScopedFinance') && reaches(resource.data.domainId)) ||
-          can('reviewExpense') || can('verifyExpense') || can('approveExpense'));
-        // Submit only as yourself and only into the approval chain; only people
-        // with an approval or payout permission may move a claim along. The
-        // exact stage order is enforced in the app (ExpenseRules); move it into
-        // a callable when Cloud Functions are added.
+        allow read: if isActive() &&
+          (resource.data.submittedBy == request.auth.uid || financeReader());
+        // Submit only as yourself, into the approval chain.
         allow create: if isActive() && request.resource.data.submittedBy == request.auth.uid &&
           request.resource.data.stage in ['leadReview', 'headVerification', 'finalApproval'];
-        allow update: if isActive() && (can('reviewExpense') || can('verifyExpense') ||
-          can('approveExpense') || can('reimburse'));
+        // Approvers move other people's claims along (never their own); the
+        // stage order itself is enforced in the app (ExpenseRules).
+        allow update: if (canAny(['reviewExpense', 'verifyExpense', 'approveExpense']) &&
+            reaches(resource.data.get('domainId', null)) &&
+            resource.data.submittedBy != request.auth.uid &&
+            !changes(['submittedBy', 'amount', 'submittedAt', 'receiptRef', 'receiptName',
+                      'reimbursedAt', 'reimbursedBy', 'paymentRef'])) ||
+          (can('reimburse') && resource.data.stage == 'approved' &&
+            onlyChanges(['reimbursedAt', 'reimbursedBy', 'paymentRef', 'history']));
         allow delete: if false;
       }
       match /income/{id} {
-        allow read: if can('viewWallet') || can('viewScopedFinance');
+        allow read: if canAny(['viewWallet', 'viewScopedFinance']);
         allow create: if can('logIncome') && request.resource.data.loggedBy == request.auth.uid;
         allow update, delete: if false;       // ledger entries are append-only
       }
 
       // ── Notifications, audit ─────────────────────────────────────────────
       match /notices/{id} {
-        allow read: if request.auth.uid == resource.data.recipientId;
-        allow update: if request.auth.uid == resource.data.recipientId &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-        // Any signed-in campus account may notify (a new applicant tells the
-        // reviewers about their request). Nobody can delete.
-        allow create: if signedIn();
+        allow read: if signedIn() && resource.data.recipientId == request.auth.uid;
+        allow update: if signedIn() && resource.data.recipientId == request.auth.uid &&
+          onlyChanges(['read']);
+        allow create: if isActive();
         allow delete: if false;
       }
       match /audit/{id} {

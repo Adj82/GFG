@@ -7,6 +7,7 @@ import '../../data/providers.dart';
 import '../checkin_code.dart';
 import '../event_templates.dart';
 import 'base.dart';
+import 'guest_actions.dart';
 
 final taskActionsProvider = Provider((ref) => TaskActions(ref));
 final eventActionsProvider = Provider((ref) => EventActions(ref));
@@ -127,6 +128,12 @@ class TaskActions extends ActionsBase {
 class EventActions extends ActionsBase {
   EventActions(super.ref);
 
+  /// Saves an event and refreshes the copy visitors see.
+  Future<void> _save(SocietyEvent e) async {
+    await ref.read(eventRepo).save(e);
+    await ref.read(publicEventsStoreProvider).publish(e);
+  }
+
   static String _secret() {
     final r = Random.secure();
     return List.generate(24, (_) => r.nextInt(36).toRadixString(36)).join();
@@ -167,7 +174,7 @@ class EventActions extends ActionsBase {
       createdBy: myId,
       createdAt: now,
     );
-    await ref.read(eventRepo).save(e);
+    await _save(e);
 
     if (addPrepTasks) {
       final tasks = [
@@ -204,28 +211,25 @@ class EventActions extends ActionsBase {
     return e;
   }
 
-  Future<void> update(SocietyEvent e) => ref.read(eventRepo).save(e);
+  Future<void> update(SocietyEvent e) => _save(e);
 
-  Future<void> toggleRsvp(SocietyEvent e) {
+  Future<void> toggleRsvp(SocietyEvent e) async {
     final going = e.rsvpIds.contains(myId);
-    return ref
-        .read(eventRepo)
-        .save(
-          e.copyWith(
-            rsvpIds: going
-                ? e.rsvpIds.where((id) => id != myId).toList()
-                : [...e.rsvpIds, myId],
-          ),
-        );
+    final after = e.copyWith(
+      rsvpIds: going
+          ? e.rsvpIds.where((id) => id != myId).toList()
+          : [...e.rsvpIds, myId],
+    );
+    await ref.read(eventRepo).save(after);
+    // Members may change only the RSVP count on the visitors' copy.
+    await ref.read(publicEventsStoreProvider).updateRsvps(after);
   }
 
   Future<void> setCheckInOpen(SocietyEvent e, bool open) =>
       ref.read(eventRepo).save(e.copyWith(checkInOpen: open));
 
   Future<void> cancel(SocietyEvent e) async {
-    await ref
-        .read(eventRepo)
-        .save(e.copyWith(cancelled: true, checkInOpen: false));
+    await _save(e.copyWith(cancelled: true, checkInOpen: false));
     await notify(
       e.rsvpIds,
       kind: NoticeKind.event,
@@ -467,12 +471,12 @@ class VaultActions extends ActionsBase {
         );
   }
 
-  /// Backend: upload bytes to Storage first and store the Storage path in [fileRef].
+  /// [fileId] is a file already saved with FileActions.upload.
   Future<void> addFile({
     required String title,
     required String fileName,
     required int sizeBytes,
-    String? localPath,
+    required String fileId,
     required VaultCategory category,
     String description = '',
   }) => ref
@@ -482,7 +486,7 @@ class VaultActions extends ActionsBase {
           id: newId(),
           title: title.trim(),
           fileName: fileName,
-          fileRef: localPath,
+          fileRef: fileId,
           sizeBytes: sizeBytes,
           category: category,
           description: description.trim(),
@@ -491,7 +495,11 @@ class VaultActions extends ActionsBase {
         ),
       );
 
-  Future<void> delete(VaultItem item) => ref.read(vaultRepo).delete(item.id);
+  Future<void> delete(VaultItem item) async {
+    await ref.read(vaultRepo).delete(item.id);
+    final f = item.fileRef;
+    if (f != null && f.isNotEmpty) await ref.read(fileRepo).delete(f);
+  }
 }
 
 class CommentActions extends ActionsBase {

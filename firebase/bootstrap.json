@@ -1,7 +1,8 @@
 {
+  "orgId": "gfg-kiit",
   "org": {
     "id": "org",
-    "name": "GFG KIIT Student Chapter",
+    "name": "GeeksforGeeks KIIT Student Chapter",
     "shortName": "GFG KIIT",
     "campus": "KIIT, Bhubaneswar",
     "emailDomain": "kiit.ac.in",
@@ -9,7 +10,7 @@
     "termStartedAt": "2026-07-01T00:00:00.000",
     "createdAt": "2021-08-01T00:00:00.000",
     "recruitmentOpen": true,
-    "recruitmentNote": "Induction for first and second years is open until the end of the month."
+    "recruitmentNote": ""
   },
   "domains": [
     {

@@ -23,10 +23,11 @@ class TeamMember {
 
 /// A non-member signing up for a public event.
 ///
-/// Guests have no account. They are identified by the email they register
-/// with, so the id is deterministic and the same person can't take two seats.
-/// Backend: create-only for the public, readable by members who manage events
-/// (see firestore.rules).
+/// Guests have no member account. The id is random (it is visible on the
+/// public event copy, so it must not contain an email). Every email on it,
+/// the leader's included, is locked for that event, so one person holds one
+/// place and nobody is on two teams. [ownerId] is the
+/// visitor's anonymous account: only that device can see or cancel it.
 class EventRegistration implements Entity {
   const EventRegistration({
     required this.id,
@@ -34,6 +35,7 @@ class EventRegistration implements Entity {
     required this.name,
     required this.email,
     required this.createdAt,
+    this.ownerId = '',
     this.rollNo = '',
     this.college = '',
     this.teamName = '',
@@ -48,6 +50,7 @@ class EventRegistration implements Entity {
   final String rollNo;
   final String college;
   final DateTime createdAt;
+  final String ownerId;
 
   /// Empty for solo events. For teams, the person above is the leader.
   final String teamName;
@@ -66,9 +69,6 @@ class EventRegistration implements Entity {
 
   bool includes(String e) => emails.contains(e.trim().toLowerCase());
 
-  static String idFor(String eventId, String email) =>
-      'reg_${eventId}_${email.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_')}';
-
   /// Short reference the guest can quote at the door.
   String get reference =>
       sha1.convert(utf8.encode(id)).toString().substring(0, 6).toUpperCase();
@@ -81,6 +81,7 @@ class EventRegistration implements Entity {
     rollNo: j['rollNo'] as String? ?? '',
     college: j['college'] as String? ?? '',
     createdAt: readDate(j['createdAt']),
+    ownerId: j['ownerId'] as String? ?? '',
     teamName: j['teamName'] as String? ?? '',
     members: readList(j['members'], TeamMember.fromJson),
   );
@@ -94,8 +95,10 @@ class EventRegistration implements Entity {
     'rollNo': rollNo,
     'college': college,
     'createdAt': writeDate(createdAt),
+    'ownerId': ownerId,
     'teamName': teamName,
     'members': [for (final m in members) m.toJson()],
+    'emails': emails,
   };
 }
 

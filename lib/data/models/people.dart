@@ -137,8 +137,7 @@ class Application implements Entity {
 
 enum NoticeKind { task, event, finance, announcement, people, meeting, system }
 
-/// In-app inbox item. Backend: write these from Cloud Functions and mirror
-/// them to FCM push.
+/// In-app inbox item.
 class Notice implements Entity {
   const Notice({
     required this.id,

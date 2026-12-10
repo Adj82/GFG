@@ -9,7 +9,8 @@ import '../repositories/repository.dart';
 /// A tiny document store on top of SharedPreferences that behaves like
 /// Firestore: named collections of JSON documents with live listeners.
 ///
-/// It exists so the whole app works end to end before the backend is ready.
+/// Used by tests and the offline demo build, and in every build for small
+/// per-device settings (theme, the visitor's saved details).
 class LocalStore {
   LocalStore._(this._prefs);
 

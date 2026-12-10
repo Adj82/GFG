@@ -39,7 +39,9 @@ Future<ProviderContainer> _boot() async {
 }
 
 Future<void> _as(ProviderContainer c, String roll) async {
-  await c.read(authActionsProvider).signIn('$roll@kiit.ac.in', Seed.password);
+  await c
+      .read(authActionsProvider)
+      .signInWithGoogle(simulatedEmail: '$roll@kiit.ac.in');
   await Future<void>.delayed(const Duration(milliseconds: 30));
 }
 
@@ -163,10 +165,11 @@ void main() {
     final c = await _boot();
     await c
         .read(authActionsProvider)
+        .signInWithGoogle(simulatedEmail: '2599999@kiit.ac.in');
+    await c
+        .read(authActionsProvider)
         .applyToJoin(
           name: 'New Person',
-          email: '2599999@kiit.ac.in',
-          password: 'whatever1',
           domainId: 'web',
           year: 2,
           branch: 'CSE',
@@ -288,7 +291,6 @@ void main() {
             .read(authActionsProvider)
             .applyToJoin(
               name: 'Newcomer',
-              email: 'ignored@kiit.ac.in',
               domainId: 'web',
               year: 1,
               branch: 'CSE',

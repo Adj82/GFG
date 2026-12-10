@@ -21,6 +21,7 @@ abstract final class Collections {
   static const audit = 'audit';
   static const registrations = 'registrations';
   static const invites = 'invites';
+  static const files = 'files';
 
   /// Local-only: stands in for Firebase Auth. Not created in Firestore.
   static const credentials = 'credentials';
@@ -44,18 +45,25 @@ abstract final class Collections {
     audit,
     registrations,
     invites,
+    files,
     credentials,
   ];
 }
 
 /// The only contract the app depends on for data.
 ///
-/// Today it is implemented by `LocalRepository` (device storage). The backend
-/// phase adds a `FirestoreRepository<T>` with the same five methods and swaps
-/// it in `data/providers.dart` — no screen changes.
+/// `FirestoreRepository` in real builds, `LocalRepository` (device storage)
+/// in tests; `data/providers.dart` picks one.
 abstract interface class Repository<T extends Entity> {
   /// Live list of every record in the collection.
   Stream<List<T>> watchAll();
+
+  /// Live list of the records whose [field] equals [value]. With Firestore
+  /// this is a query, so it works where the rules allow only matching docs.
+  Stream<List<T>> watchWhere(String field, Object value);
+
+  /// One record, live; null while it does not exist.
+  Stream<T?> watchOne(String id);
 
   /// Last value seen by [watchAll], if any. Lets the first frame render
   /// without a loading flash.
@@ -72,19 +80,6 @@ abstract interface class Repository<T extends Entity> {
   Future<void> delete(String id);
 }
 
-/// Who Google says just signed in.
-class GoogleIdentity {
-  const GoogleIdentity({
-    required this.uid,
-    required this.email,
-    required this.name,
-  });
-
-  final String uid;
-  final String email;
-  final String name;
-}
-
 class AuthFailure implements Exception {
   const AuthFailure(this.message);
   final String message;
@@ -95,33 +90,32 @@ class AuthFailure implements Exception {
 
 /// Mirrors the parts of Firebase Auth the app uses.
 abstract interface class AuthRepository {
-  /// Signed-in user id, or null.
+  /// Signed-in member account id, or null. Visitor (anonymous) sessions do
+  /// not count.
   String? get currentUserId;
 
   Stream<String?> watchUserId();
 
-  Future<String> signIn({required String email, required String password});
-
-  /// Verified email of the signed-in user, or null.
+  /// Verified email of the signed-in member account, or null.
   String? get currentEmail;
 
-  /// Google sign-in, limited to [allowedDomain] (e.g. kiit.ac.in). Throws
-  /// [AuthFailure] for any other account and leaves nobody signed in.
-  /// [simulatedEmail] is only read by the on-device demo implementation.
-  /// Backend: `GoogleSignIn` + `signInWithCredential`, then check the token's
-  /// `email_verified` and domain.
-  Future<GoogleIdentity> signInWithGoogle({
+  /// Display name Google gave the signed-in account, if any.
+  String? get currentName;
+
+  /// Google sign-in. Does not decide who may use the app: that is
+  /// `AuthActions.completeSignIn`, which also runs after a web redirect.
+  /// [simulatedEmail] is read only by the on-device implementation.
+  Future<void> signInWithGoogle({
     required String allowedDomain,
     String? simulatedEmail,
   });
 
-  /// Self sign-up (members joining via a join request).
-  Future<String> signUp({required String email, required String password});
+  /// Id for a visitor who registers for an event without a member account.
+  /// Creates a silent anonymous account on first use.
+  Future<String> guestId();
 
-  Future<void> changePassword({required String newPassword});
-
-  /// Backend: `sendPasswordResetEmail`. Locally this only validates the email.
-  Future<void> requestPasswordReset({required String email});
+  /// The visitor id if one exists already, else null.
+  String? get currentGuestId;
 
   Future<void> signOut();
 }

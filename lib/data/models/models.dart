@@ -3,6 +3,8 @@ export 'event.dart';
 export 'finance.dart';
 export 'invite.dart';
 export 'json.dart';
+export 'public_event.dart';
+export 'stored_file.dart';
 export 'member.dart';
 export 'org.dart';
 export 'people.dart';

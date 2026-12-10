@@ -38,6 +38,16 @@ class FirestoreRepository<T extends Entity> implements Repository<T> {
   });
 
   @override
+  Stream<List<T>> watchWhere(String field, Object value) => _col
+      .where(field, isEqualTo: value)
+      .snapshots()
+      .map((s) => [for (final d in s.docs) _decode(d)]);
+
+  @override
+  Stream<T?> watchOne(String id) =>
+      _col.doc(id).snapshots().map((d) => d.exists ? _decode(d) : null);
+
+  @override
   Future<List<T>> fetchAll() async {
     final s = await _col.get();
     return _cached = [for (final d in s.docs) _decode(d)];
@@ -54,11 +64,15 @@ class FirestoreRepository<T extends Entity> implements Repository<T> {
 
   @override
   Future<void> saveAll(Iterable<T> items) async {
-    final batch = _col.firestore.batch();
-    for (final i in items) {
-      batch.set(_col.doc(i.id), i.toJson());
+    final list = items.toList();
+    // A batch holds at most 500 writes.
+    for (var i = 0; i < list.length; i += 450) {
+      final batch = _col.firestore.batch();
+      for (final item in list.skip(i).take(450)) {
+        batch.set(_col.doc(item.id), item.toJson());
+      }
+      await batch.commit();
     }
-    await batch.commit();
   }
 
   @override

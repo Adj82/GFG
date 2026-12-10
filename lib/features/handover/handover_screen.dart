@@ -16,6 +16,7 @@ import '../../data/providers.dart';
 import '../../domain/actions/people_actions.dart';
 import '../../domain/default_roles.dart';
 import '../../domain/expense_rules.dart';
+import '../../core/utils/errors.dart';
 
 class HandoverScreen extends ConsumerStatefulWidget {
   const HandoverScreen({super.key});
@@ -112,16 +113,21 @@ class _HandoverScreenState extends ConsumerState<HandoverScreen> {
       confirmLabel: 'Start new term',
       destructive: true,
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
     setState(() => _busy = true);
-    await ref
-        .read(termActionsProvider)
-        .startNewTerm(
-          newTerm: _term.text.trim(),
-          offices: seated,
-          alumniIds: _alumni,
-        );
+    final done = await guarded(
+      context,
+      () => ref
+          .read(termActionsProvider)
+          .startNewTerm(
+            newTerm: _term.text.trim(),
+            offices: seated,
+            alumniIds: _alumni,
+          ),
+    );
     if (!mounted) return;
+    setState(() => _busy = false);
+    if (!done) return;
     Toast.show(context, 'New term started');
     context.go('/home');
   }

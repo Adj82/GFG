@@ -48,7 +48,6 @@ class _TaskFormState extends ConsumerState<TaskForm> {
   late TaskPriority _priority = widget.task?.priority ?? TaskPriority.medium;
   final _newItem = TextEditingController();
   final List<String> _checklist = [];
-  var _busy = false;
   String? _domainError;
 
   bool get _editing => widget.task != null;
@@ -68,7 +67,6 @@ class _TaskFormState extends ConsumerState<TaskForm> {
       setState(() => _domainError = 'Choose a domain you manage.');
       return;
     }
-    setState(() => _busy = true);
     final actions = ref.read(taskActionsProvider);
     if (_editing) {
       await actions.update(
@@ -124,7 +122,6 @@ class _TaskFormState extends ConsumerState<TaskForm> {
       formKey: _form,
       title: _editing ? 'Edit task' : 'New task',
       submitLabel: _editing ? 'Save changes' : 'Create task',
-      busy: _busy,
       onSubmit: _submit,
       children: [
         TextFormField(

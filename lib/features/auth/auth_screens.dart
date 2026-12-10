@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/app.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
+import '../../core/utils/errors.dart';
 import '../../core/widgets/basics.dart';
 import '../../core/widgets/brand.dart';
 import '../../core/widgets/page.dart';
@@ -152,28 +153,13 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
-  final _password = TextEditingController();
   var _busy = false;
-  var _obscure = true;
   String? _error;
 
-  @override
-  void dispose() {
-    _email.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
-    await _signIn(_email.text, _password.text);
-  }
-
-  Future<void> _google() async {
-    String? simulated;
-    if (kDemoMode) {
+  /// [demoEmail] is used only by the sample-data build (tests, offline demo).
+  Future<void> _google([String? demoEmail]) async {
+    var simulated = demoEmail;
+    if (kDemoMode && simulated == null) {
       // No real Google here: ask which account to pretend to use.
       simulated = await askDemoGoogleEmail(context);
       if (simulated == null) return;
@@ -187,21 +173,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           .read(authActionsProvider)
           .signInWithGoogle(simulatedEmail: simulated);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _signIn(String email, String password) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(authActionsProvider).signIn(email, password);
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -211,141 +183,74 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final org = ref.watch(organizationProvider);
+    final error = _error ?? ref.watch(signInErrorProvider);
     return AuthScaffold(
-      child: Form(
-        key: _form,
-        child: AutofillGroup(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Sign in', style: context.text.headlineLarge),
-              const SizedBox(height: 4),
-              Text(
-                'Use your @${org?.emailDomain ?? 'kiit.ac.in'} Google account.',
-                style: context.text.bodyMedium?.copyWith(color: p.inkMuted),
-              ),
-              const SizedBox(height: Gap.xl),
-              FilledButton.icon(
-                onPressed: _busy ? null : _google,
-                icon: const Icon(Icons.login_rounded),
-                label: const Text('Continue with Google'),
-              ),
-              if (_error != null && !kDemoMode) ...[
-                const SizedBox(height: Gap.md),
-                _ErrorBanner(_error!),
-              ],
-              const SizedBox(height: Gap.lg),
-              Panel(
-                color: p.greenTint,
-                borderColor: Colors.transparent,
-                child: Row(
-                  children: [
-                    Icon(Icons.group_add_rounded, color: p.greenStrong),
-                    const SizedBox(width: Gap.md),
-                    Expanded(
-                      child: Text(
-                        org?.recruitmentOpen == false
-                            ? 'New here? Joining is closed right now.'
-                            : 'New here? Continue with Google, then pick a domain to request.',
-                        style: context.text.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (kDemoMode) ...[
-                const SizedBox(height: Gap.xl),
-                Text('Demo sign-in', style: context.text.titleSmall),
-                const SizedBox(height: Gap.md),
-                TextFormField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  autofillHints: const [
-                    AutofillHints.username,
-                    AutofillHints.email,
-                  ],
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Email',
-                    prefixIcon: Icon(Icons.alternate_email_rounded),
-                  ),
-                  validator: (v) => ref
-                      .read(authActionsProvider)
-                      .validateCampusEmail(v ?? ''),
-                ),
-                const SizedBox(height: Gap.lg),
-                TextFormField(
-                  controller: _password,
-                  obscureText: _obscure,
-                  autofillHints: const [AutofillHints.password],
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _submit(),
-                  decoration: InputDecoration(
-                    labelText: 'Password',
-                    prefixIcon: const Icon(Icons.lock_outline_rounded),
-                    suffixIcon: IconButton(
-                      tooltip: _obscure ? 'Show password' : 'Hide password',
-                      icon: Icon(
-                        _obscure
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                      onPressed: () => setState(() => _obscure = !_obscure),
-                    ),
-                  ),
-                  validator: (v) =>
-                      (v == null || v.isEmpty) ? 'Enter your password.' : null,
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: Gap.md),
-                  _ErrorBanner(_error!),
-                ],
-                const SizedBox(height: Gap.lg),
-                FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: _busy
-                      ? SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.4,
-                            color: p.inkMuted,
-                          ),
-                        )
-                      : const Text('Sign in'),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => context.push('/forgot'),
-                    child: const Text('Forgot password?'),
-                  ),
-                ),
-                const SizedBox(height: Gap.xl),
-                Text('Demo accounts', style: context.text.titleSmall),
-                const SizedBox(height: 2),
-                Text(
-                  'Tap one to sign in. Password for all: ${Seed.password}',
-                  style: context.text.bodySmall,
-                ),
-                const SizedBox(height: Gap.md),
-                Wrap(
-                  spacing: Gap.sm,
-                  runSpacing: Gap.sm,
-                  children: [
-                    for (final a in Seed.demoAccounts)
-                      ActionChip(
-                        label: Text(a.label),
-                        onPressed: _busy
-                            ? null
-                            : () => _signIn(a.email, Seed.password),
-                      ),
-                  ],
-                ),
-              ],
-            ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Sign in', style: context.text.headlineLarge),
+          const SizedBox(height: 4),
+          Text(
+            'Use your @${org?.emailDomain ?? 'kiit.ac.in'} Google account.',
+            style: context.text.bodyMedium?.copyWith(color: p.inkMuted),
           ),
-        ),
+          const SizedBox(height: Gap.xl),
+          FilledButton.icon(
+            onPressed: _busy ? null : _google,
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2.2),
+                  )
+                : const Icon(Icons.login_rounded),
+            label: const Text('Continue with Google'),
+          ),
+          if (error != null) ...[
+            const SizedBox(height: Gap.md),
+            _ErrorBanner(error),
+          ],
+          const SizedBox(height: Gap.lg),
+          Panel(
+            color: p.greenTint,
+            borderColor: Colors.transparent,
+            child: Row(
+              children: [
+                Icon(Icons.group_add_rounded, color: p.greenStrong),
+                const SizedBox(width: Gap.md),
+                Expanded(
+                  child: Text(
+                    org?.recruitmentOpen == false
+                        ? 'New here? Joining is closed right now.'
+                        : 'New here? Continue with Google, then pick a domain to request.',
+                    style: context.text.bodySmall,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (kDemoMode) ...[
+            const SizedBox(height: Gap.xl),
+            Text('Demo accounts', style: context.text.titleSmall),
+            const SizedBox(height: 2),
+            Text(
+              'Sample data only. Tap one to sign in.',
+              style: context.text.bodySmall,
+            ),
+            const SizedBox(height: Gap.md),
+            Wrap(
+              spacing: Gap.sm,
+              runSpacing: Gap.sm,
+              children: [
+                for (final a in Seed.demoAccounts)
+                  ActionChip(
+                    label: Text(a.label),
+                    onPressed: _busy ? null : () => _google(a.email),
+                  ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -382,124 +287,6 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
-class ForgotPasswordScreen extends ConsumerStatefulWidget {
-  const ForgotPasswordScreen({super.key});
-
-  @override
-  ConsumerState<ForgotPasswordScreen> createState() =>
-      _ForgotPasswordScreenState();
-}
-
-class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
-  final _form = GlobalKey<FormState>();
-  final _email = TextEditingController();
-  var _busy = false;
-  var _sent = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _email.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(authActionsProvider).requestPasswordReset(_email.text);
-      if (mounted) setState(() => _sent = true);
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return AuthScaffold(
-      child: _sent
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const EmptyState(
-                  icon: Icons.mark_email_read_rounded,
-                  title: 'Check your inbox',
-                  message:
-                      'We sent a reset link to your campus email. It can take a minute to arrive.',
-                  compact: true,
-                ),
-                OutlinedButton(
-                  onPressed: () => context.go('/login'),
-                  child: const Text('Back to sign in'),
-                ),
-              ],
-            )
-          : Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => context.go('/login'),
-                      icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                      label: const Text('Sign in'),
-                    ),
-                  ),
-                  Text(
-                    'Reset your password',
-                    style: context.text.headlineLarge,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Enter your campus email and we’ll send you a link.',
-                    style: context.text.bodyMedium?.copyWith(color: p.inkMuted),
-                  ),
-                  const SizedBox(height: Gap.xl),
-                  TextFormField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.alternate_email_rounded),
-                    ),
-                    validator: (v) => ref
-                        .read(authActionsProvider)
-                        .validateCampusEmail(v ?? ''),
-                    onFieldSubmitted: (_) => _submit(),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: Gap.md),
-                    _ErrorBanner(_error!),
-                  ],
-                  const SizedBox(height: Gap.lg),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: _busy
-                        ? SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.4,
-                              color: p.inkMuted,
-                            ),
-                          )
-                        : const Text('Send reset link'),
-                  ),
-                ],
-              ),
-            ),
-    );
-  }
-}
-
 /// Shown after sign-in when the account isn't active yet (or any more).
 class AccountStatusScreen extends ConsumerWidget {
   const AccountStatusScreen({super.key});
@@ -519,7 +306,7 @@ class AccountStatusScreen extends ConsumerWidget {
     final (icon, title, message) = switch (me?.status) {
       MemberStatus.pending => (
         Icons.hourglass_top_rounded,
-        'Your request is with the ${domains[me!.domainId]?.name ?? ''} lead',
+        'Your request is with the ${domains[me!.domainId]?.name ?? ''} lead and the core team',
         app?.stage == ApplicationStage.interview
             ? 'You’re invited to an interview${app?.interviewAt == null ? '' : ' — see the time below'}. We’ll notify you once there’s a decision.'
             : 'You’ll get access as soon as a lead accepts your request. This usually takes a few days.',
@@ -601,123 +388,6 @@ class AccountStatusScreen extends ConsumerWidget {
   }
 }
 
-/// Forced on first login for accounts created with a temporary password (doc §4).
-class SetPasswordScreen extends ConsumerStatefulWidget {
-  const SetPasswordScreen({super.key});
-
-  @override
-  ConsumerState<SetPasswordScreen> createState() => _SetPasswordScreenState();
-}
-
-class _SetPasswordScreenState extends ConsumerState<SetPasswordScreen> {
-  final _form = GlobalKey<FormState>();
-  final _pw = TextEditingController();
-  final _confirm = TextEditingController();
-  var _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _pw.dispose();
-    _confirm.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(authActionsProvider).changePassword(_pw.text);
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final me = ref.watch(currentMemberProvider);
-    return AuthScaffold(
-      child: Form(
-        key: _form,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Welcome, ${me == null ? '' : me.name.split(' ').first}',
-              style: context.text.headlineLarge,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'You signed in with a temporary password. Choose your own to continue.',
-              style: context.text.bodyMedium?.copyWith(color: p.inkMuted),
-            ),
-            const SizedBox(height: Gap.xl),
-            TextFormField(
-              controller: _pw,
-              obscureText: true,
-              autofillHints: const [AutofillHints.newPassword],
-              decoration: const InputDecoration(
-                labelText: 'New password',
-                prefixIcon: Icon(Icons.lock_outline_rounded),
-              ),
-              validator: passwordProblem,
-            ),
-            const SizedBox(height: Gap.lg),
-            TextFormField(
-              controller: _confirm,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Confirm password',
-                prefixIcon: Icon(Icons.lock_reset_rounded),
-              ),
-              validator: (v) =>
-                  v != _pw.text ? 'The two passwords don’t match.' : null,
-              onFieldSubmitted: (_) => _submit(),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: Gap.md),
-              _ErrorBanner(_error!),
-            ],
-            const SizedBox(height: Gap.lg),
-            FilledButton(
-              onPressed: _busy ? null : _submit,
-              child: _busy
-                  ? SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: p.inkMuted,
-                      ),
-                    )
-                  : const Text('Save password'),
-            ),
-            TextButton(
-              onPressed: () => ref.read(authActionsProvider).signOut(),
-              child: const Text('Sign out'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-String? passwordProblem(String? v) {
-  final s = v ?? '';
-  if (s.length < 8) return 'Use at least 8 characters.';
-  if (!RegExp(r'[A-Za-z]').hasMatch(s) || !RegExp(r'\d').hasMatch(s)) {
-    return 'Include a letter and a number.';
-  }
-  return null;
-}
-
 class NotFoundScreen extends StatelessWidget {
   const NotFoundScreen({super.key, required this.location});
 
@@ -774,6 +444,29 @@ Future<String?> askDemoGoogleEmail(BuildContext context) {
           child: const Text('Continue'),
         ),
       ],
+    ),
+  );
+}
+
+/// Between signing in and knowing who you are.
+class SessionSplash extends StatelessWidget {
+  const SessionSplash({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          BrandMark(size: 56),
+          SizedBox(height: Gap.xl),
+          SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(strokeWidth: 3),
+          ),
+        ],
+      ),
     ),
   );
 }

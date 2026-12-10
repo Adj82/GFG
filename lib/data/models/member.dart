@@ -48,7 +48,6 @@ class Member implements Entity {
     this.github = '',
     this.linkedin = '',
     this.history = const [],
-    this.needsPasswordReset = false,
     this.disabledAt,
   });
 
@@ -76,8 +75,6 @@ class Member implements Entity {
   final String linkedin;
   final List<PastRole> history;
 
-  /// True for accounts created by the President with a temporary password.
-  final bool needsPasswordReset;
   final DateTime? disabledAt;
 
   bool get isActive => status == MemberStatus.active;
@@ -99,7 +96,6 @@ class Member implements Entity {
     String? github,
     String? linkedin,
     List<PastRole>? history,
-    bool? needsPasswordReset,
     Object? disabledAt = unset,
   }) => Member(
     id: id,
@@ -120,7 +116,6 @@ class Member implements Entity {
     github: github ?? this.github,
     linkedin: linkedin ?? this.linkedin,
     history: history ?? this.history,
-    needsPasswordReset: needsPasswordReset ?? this.needsPasswordReset,
     disabledAt: identical(disabledAt, unset)
         ? this.disabledAt
         : disabledAt as DateTime?,
@@ -143,7 +138,6 @@ class Member implements Entity {
     github: j['github'] as String? ?? '',
     linkedin: j['linkedin'] as String? ?? '',
     history: readList(j['history'], PastRole.fromJson),
-    needsPasswordReset: j['needsPasswordReset'] as bool? ?? false,
     disabledAt: readDateOrNull(j['disabledAt']),
   );
 
@@ -165,7 +159,6 @@ class Member implements Entity {
     'github': github,
     'linkedin': linkedin,
     'history': history.map((h) => h.toJson()).toList(),
-    'needsPasswordReset': needsPasswordReset,
     'disabledAt': writeDate(disabledAt),
   };
 }

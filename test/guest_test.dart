@@ -168,9 +168,9 @@ void main() {
   group('registration rules', () {
     test('seats are shared between member RSVPs and guests', () {
       final e = _event(capacity: 10, rsvps: ['a', 'b', 'c']);
-      expect(RegistrationRules.spotsLeft(e, 4), 3);
-      expect(RegistrationRules.spotsLeft(_event(), 99), isNull);
-      expect(RegistrationRules.spotsLeft(e, 50), 0);
+      expect(PublicEvent.of(e, guests: 4).spotsLeft, 3);
+      expect(PublicEvent.of(_event(), guests: 99).spotsLeft, isNull);
+      expect(PublicEvent.of(e, guests: 50).spotsLeft, 0);
     });
 
     test('blocks cancelled, finished, members-only and full', () {
@@ -179,8 +179,7 @@ void main() {
         int guests = 0,
         bool has = false,
       }) => RegistrationRules.blockFor(
-        e,
-        guestCount: guests,
+        PublicEvent.of(e, guests: guests),
         alreadyRegistered: has,
       );
       expect(b(_event()), isNull);
@@ -199,6 +198,22 @@ void main() {
         b(_event(capacity: 2, rsvps: ['a']), guests: 1, has: true),
         isNull,
       );
+    });
+
+    test('the visitor copy leaves out private fields', () {
+      final j = PublicEvent.of(
+        _event(capacity: 5, rsvps: ['a', 'b']).copyWith(budget: 5000),
+        guests: 1,
+      ).toJson();
+      for (final k in ['budget', 'organizerIds', 'rsvpIds', 'checkInSecret']) {
+        expect(j.containsKey(k), isFalse, reason: k);
+      }
+      expect(j['rsvps'], 2);
+      expect(j['guests'], 1);
+      expect(PublicEvent.mirrorOf(_event()).containsKey('guests'), isFalse);
+      final back = PublicEvent.fromJson(j);
+      expect(back.taken, 3);
+      expect(back.spotsLeft, 2);
     });
 
     test('team size and members are checked', () {
@@ -264,6 +279,8 @@ void main() {
         eventsProvider,
         registrationsProvider,
         organizationProvider,
+        publicEventsProvider,
+        myRegistrationsProvider,
       ]) {
         c.listen(p, (_, _) {});
       }
@@ -278,44 +295,58 @@ void main() {
     );
     const ravi = GuestProfile(name: 'Ravi', email: 'ravi@gmail.com');
 
-    SocietyEvent upcoming(ProviderContainer c) =>
-        c.read(publicEventsProvider).firstWhere((e) => !e.isPast());
+    PublicEvent upcoming(ProviderContainer c) =>
+        c.read(publicEventsProvider).firstWhere((e) => !e.event.isPast());
 
-    test('registers once per email and remembers the visitor', () async {
+    PublicEvent fresh(ProviderContainer c, String id) =>
+        c.read(publicEventProvider(id))!;
+
+    Future<void> settle() =>
+        Future<void>.delayed(const Duration(milliseconds: 30));
+
+    test('registers once per email and this device can cancel', () async {
       final c = await boot();
       final e = upcoming(c);
       final actions = c.read(guestActionsProvider);
       await actions.register(e, asha);
-      await actions.register(e, asha.copyWithName('Asha R'));
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await settle();
+      await expectLater(
+        actions.register(fresh(c, e.id), asha.copyWithName('Asha R')),
+        throwsStateError,
+      );
 
       final regs = c.read(eventRegistrationsProvider(e.id));
       expect(regs, hasLength(1));
-      expect(regs.single.name, 'Asha R');
       expect(regs.single.email, 'asha@gmail.com');
+      expect(regs.single.ownerId, isNotEmpty);
       expect(c.read(guestProfileProvider)?.email, 'Asha@Gmail.com');
       expect(c.read(myRegistrationProvider(e.id)), isNotNull);
       expect(regs.single.reference, hasLength(6));
+      expect(fresh(c, e.id).guests, 1);
 
       await actions.cancel(regs.single);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await settle();
       expect(c.read(eventRegistrationsProvider(e.id)), isEmpty);
       expect(c.read(myRegistrationProvider(e.id)), isNull);
+      expect(fresh(c, e.id).guests, 0);
     });
 
     test('the last seat goes to one person, and frees up on cancel', () async {
       final c = await boot();
       final e = upcoming(c);
-      final seats = e.rsvpIds.length + 1;
-      await c.read(eventRepo).save(e.copyWith(capacity: seats));
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await c
+          .read(eventRepo)
+          .save(
+            c.read(eventMapProvider)[e.id]!.copyWith(capacity: e.rsvps + 1),
+          );
+      await settle();
       final actions = c.read(guestActionsProvider);
-      final fresh = c.read(eventMapProvider)[e.id]!;
 
-      await actions.register(fresh, asha);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await actions.register(fresh(c, e.id), asha);
+      await settle();
+      expect(fresh(c, e.id).spotsLeft, 0);
       await expectLater(
-        actions.register(fresh, ravi),
+        actions.register(fresh(c, e.id), ravi),
         throwsA(
           isA<StateError>().having(
             (x) => x.message,
@@ -325,8 +356,8 @@ void main() {
         ),
       );
       await actions.cancel(c.read(eventRegistrationsProvider(e.id)).single);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      await actions.register(fresh, ravi);
+      await settle();
+      await actions.register(fresh(c, e.id), ravi);
     });
 
     test(
@@ -334,30 +365,34 @@ void main() {
       () async {
         final c = await boot();
         final e = upcoming(c);
-        await c.read(eventRepo).save(e.copyWith(teamMin: 2, teamMax: 3));
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-        final ev = c.read(eventMapProvider)[e.id]!;
+        await c
+            .read(eventRepo)
+            .save(
+              c.read(eventMapProvider)[e.id]!.copyWith(teamMin: 2, teamMax: 3),
+            );
+        await settle();
         final actions = c.read(guestActionsProvider);
         const mate = TeamMember(name: 'Ravi', email: 'Ravi@gmail.com');
 
         await expectLater(
-          actions.register(ev, asha, teamName: 'Bytes'),
+          actions.register(fresh(c, e.id), asha, teamName: 'Bytes'),
           throwsStateError,
         );
         final reg = await actions.register(
-          ev,
+          fresh(c, e.id),
           asha,
           teamName: 'Bytes',
           members: [mate],
         );
-        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await settle();
         expect(reg.size, 2);
         expect(reg.members.single.email, 'ravi@gmail.com');
+        expect(reg.emails, ['asha@gmail.com', 'ravi@gmail.com']);
 
-        // A teammate is on it too, and can't start a second team or go solo.
+        // A teammate is on it already, so can't join a second team.
         await expectLater(
           actions.register(
-            ev,
+            fresh(c, e.id),
             const GuestProfile(name: 'New', email: 'new@gmail.com'),
             teamName: 'Other',
             members: [
@@ -374,33 +409,32 @@ void main() {
         );
         await expectLater(
           actions.register(
-            ev,
+            fresh(c, e.id),
             ravi,
             teamName: 'Solo?',
             members: [const TeamMember(name: 'Zed', email: 'z@gmail.com')],
           ),
           throwsStateError,
         );
-
-        // Everyone on the team sees the registration on this device.
-        c
-            .read(guestProfileProvider.notifier)
-            .save(const GuestProfile(name: 'Ravi', email: 'ravi@gmail.com'));
         expect(c.read(myRegistrationProvider(e.id))?.teamName, 'Bytes');
       },
     );
 
     test('finished and members-only events refuse guests', () async {
       final c = await boot();
-      final past = c.read(eventsProvider).firstWhere((e) => e.isPast());
+      final past = c
+          .read(publicEventsProvider)
+          .firstWhere((e) => e.event.isPast());
       await expectLater(
         c.read(guestActionsProvider).register(past, asha),
         throwsStateError,
       );
 
       final e = upcoming(c);
-      await c.read(eventRepo).save(e.copyWith(isPublic: false));
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await c
+          .read(eventRepo)
+          .save(c.read(eventMapProvider)[e.id]!.copyWith(isPublic: false));
+      await settle();
       expect(
         c.read(publicEventsProvider).map((x) => x.id),
         isNot(contains(e.id)),
@@ -408,7 +442,7 @@ void main() {
       await expectLater(
         c
             .read(guestActionsProvider)
-            .register(c.read(eventMapProvider)[e.id]!, asha),
+            .register(PublicEvent.of(c.read(eventMapProvider)[e.id]!), asha),
         throwsStateError,
       );
     });
@@ -485,7 +519,9 @@ void main() {
           }
 
           // Register through the UI.
-          final e = c.read(publicEventsProvider).firstWhere((x) => !x.isPast());
+          final e = c
+              .read(publicEventsProvider)
+              .firstWhere((x) => !x.event.isPast());
           router.go('/welcome/events/${e.id}');
           await tester.pumpAndSettle();
           await tester.tap(find.byType(FilledButton).last);
@@ -508,21 +544,14 @@ void main() {
           await tester.tap(find.text('Member login'));
           await tester.pumpAndSettle();
           expect(router.state.matchedLocation, '/login');
-          if (kDemoMode) {
-            await tester.enterText(
-              find.byType(TextFormField).at(0),
-              '2305318@kiit.ac.in',
-            );
-            await tester.enterText(
-              find.byType(TextFormField).at(1),
-              Seed.password,
-            );
-            await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
-            await tester.pumpAndSettle();
-          } else {
-            await c.read(authActionsProvider).signInWithGoogle(simulatedEmail: '2305318@kiit.ac.in');
-            await tester.pumpAndSettle();
-          }
+          await tester.tap(find.text('Continue with Google'));
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byType(TextField).last,
+            '2305318@kiit.ac.in',
+          );
+          await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
+          await tester.pumpAndSettle();
           expect(router.state.matchedLocation, '/home');
 
           // The game is also reachable from inside.
@@ -542,9 +571,17 @@ void main() {
       tester,
     ) async {
       final c = await open(tester, const Size(430, 932));
+      c.listen(registrationsProvider, (_, _) {});
       final router = c.read(routerProvider);
-      final e = c.read(publicEventsProvider).firstWhere((x) => !x.isPast());
-      await c.read(eventRepo).save(e.copyWith(teamMin: 2, teamMax: 3));
+      final e = c
+          .read(publicEventsProvider)
+          .firstWhere((x) => !x.event.isPast())
+          .event;
+      await c
+          .read(eventRepo)
+          .save(
+            c.read(eventMapProvider)[e.id]!.copyWith(teamMin: 2, teamMax: 3),
+          );
       await tester.pumpAndSettle();
 
       router.go('/welcome/events/${e.id}');

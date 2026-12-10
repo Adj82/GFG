@@ -50,3 +50,6 @@ app.*.map.json
 /web_dist.tar.gz
 /_backup_*
 
+
+# Firebase emulator logs
+*-debug.log

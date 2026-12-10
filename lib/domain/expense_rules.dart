@@ -6,8 +6,8 @@ import 'access.dart';
 /// Expense Submitted → Lead Review → Core Head Verification →
 /// President/VP Approval → Wallet Updated → Audit Log.
 ///
-/// Backend: run [decide] inside a Cloud Function (or a Firestore transaction
-/// guarded by rules) so the client cannot skip steps.
+/// The Firestore rules stop people approving their own claims or changing
+/// the amount; the step order itself is checked here.
 abstract final class ExpenseRules {
   static const _chain = ExpenseStage.chain;
 

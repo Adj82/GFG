@@ -1,47 +1,57 @@
 # SocietyOS · GFG KIIT
 
-One app to run a student chapter: tasks, events with live check-in, funds with a multi-step
-approval chain, announcements, meetings, people and recruitment, analytics, and a term handover
-that keeps everyone's history.
+One app to run the GFG KIIT Student Chapter: tasks, events with live check-in, funds with a
+multi-step approval chain, announcements, meetings, people and recruitment, analytics, an
+all-domains overview for the core team, and a term handover that keeps everyone's history.
 
-This build is **frontend complete and backend ready**. All data is local (seeded GFG KIIT demo
-data) behind repository interfaces, so Firebase can be plugged in without touching a screen.
-See [BACKEND.md](BACKEND.md).
+Runs on **Firebase** (Google sign-in limited to `@kiit.ac.in`, Firestore). Works on the free
+Spark plan: no Cloud Functions or Cloud Storage needed. Going live: [BACKEND.md](BACKEND.md).
 
 ## Two doors
 
-- **Visitors** (anyone not signed in) land on the public home: live and upcoming events with
-  registration, a Study tab that features [KIIT Katalog](https://kiitkatalog.gfgkiit.in/), and a
-  snake game played on the contribution graph. A **Member login** button sits on every tab.
-- **Members** sign in and get the full panel below. Organisers choose per event whether it is
-  open to non-members and whether it is solo or for teams (fewest and most members). Team events
-  ask the leader for a team name and each teammate's name and email. Guest registrations, with
-  full team rosters, show on the event's People tab.
+- **Visitors** (not signed in) land on the public home: live and upcoming events with
+  registration (solo or teams), a Study tab featuring [KIIT Katalog](https://kiitkatalog.gfgkiit.in/),
+  and a snake game on the contribution graph. **Member login** is on every tab.
+- **Members** tap *Continue with Google*. Core members and leads added beforehand get their role
+  on first sign-in; everyone else picks a domain and waits for the domain lead or the core team
+  to accept them.
 
-## Run
+## Who can do what
+
+| | President, VP | Tech / Event / Sponsorship / Marketing Head | Domain lead | Member |
+|---|---|---|---|---|
+| Treasury, all-domains overview | ✓ | ✓ | | |
+| Accept join requests | all | all | own domain | |
+| Suspend accounts | anyone | anyone | members of own domain | |
+| Log income, pay reimbursements | ✓ | | | |
+| Add members, change roles, term handover | ✓ (handover: President) | | | |
+
+Enforced by `firestore.rules`; the app mirrors it in `lib/domain/access.dart`.
+
+## Run and test
 
 ```bash
 flutter pub get
-flutter run -d chrome        # or any device
-flutter test                 # 53 tests: rules, flows, snake, and a walk of every screen
+flutter run -d chrome            # real Firebase project (lib/firebase_options.dart)
+flutter test                     # 57 tests on built-in sample data, never touches Firebase
+cd firebase && npm install && npm run test:rules   # 17 security-rules tests on the emulator
 ```
 
-Demo accounts (password `gfg@1234`): President `2105101`,
-Technical Head `2205140`, App Dev Lead `2205211`, Member `2305318`, Applicant `2405522`
-(all `@kiit.ac.in`). Settings → *Reset demo data* restores the sample state.
-Set `kDemoMode = false` in `lib/app/app.dart` for a real release.
+Offline preview with sample data and one-tap demo accounts:
+`flutter run --dart-define=USE_FIREBASE=false --dart-define=DEMO_MODE=true`.
 
 ## Structure
 
 ```
 lib/
-  app/        app shell, router with auth guards, theme mode
-  core/       design system: theme, palette, widgets, formatting
-  data/       models, Repository/AuthRepository interfaces, local impl, seed, providers
-  domain/     roles and permissions as data, Access, expense rules, check-in codes, actions
-  features/   one folder per module (home, tasks, events, funds, people, ...)
-test/         unit, flow and full-app smoke tests
-firestore.rules   ready for the backend phase
+  app/        shell, router with sign-in guards, build flags (env.dart)
+  core/       design system: theme, palette, widgets, formatting, error messages
+  data/       models, Repository/AuthRepository, Firestore + on-device implementations,
+              visitor-area store (public_events.dart), providers, sample data for tests
+  domain/     roles and permissions as data, chapter setup, Access, expense rules,
+              check-in codes, actions
+  features/   one folder per module (home, tasks, events, funds, people, guest, ...)
+firebase/     bootstrap.mjs (one-time setup and repair), invites.json, rules tests
+tool/         export_bootstrap.dart (writes firebase/bootstrap.json from the app's definitions)
+test/         unit, flow and full-app tests
 ```
-
-Rules live in `lib/domain` (`Access`, `ExpenseRules`, `CheckInCode`). The UI only reflects them.

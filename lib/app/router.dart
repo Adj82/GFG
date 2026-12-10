@@ -39,7 +39,7 @@ import 'shell.dart';
 
 final rootNavigatorKey = GlobalKey<NavigatorState>();
 
-const _public = {'/login', '/join', '/forgot'};
+const _public = {'/login', '/join'};
 
 /// The visitor area: events, study help and the game. Open to anyone who
 /// isn't signed in; members are sent to their own panel instead.
@@ -50,10 +50,9 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier(0);
   ref.onDispose(refresh.dispose);
   ref.listen(authUserIdProvider, (_, _) => refresh.value++);
+  ref.listen(sessionLoadingProvider, (_, _) => refresh.value++);
   ref.listen(currentMemberProvider, (a, b) {
-    if (a?.status != b?.status ||
-        a?.needsPasswordReset != b?.needsPasswordReset ||
-        (a == null) != (b == null)) {
+    if (a?.status != b?.status || (a == null) != (b == null)) {
       refresh.value++;
     }
   });
@@ -79,16 +78,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       final me = ref.read(currentMemberProvider);
       final isPublic = _public.contains(loc) || _isGuestArea(loc);
 
-      if (uid == null) return isPublic ? null : '/welcome';
+      if (uid == null) {
+        if (isPublic) return null;
+        // Turned away mid sign-in: back to the sign-in screen, which says why.
+        return loc == '/loading' || ref.read(signInErrorProvider) != null
+            ? '/login'
+            : '/welcome';
+      }
+      if (ref.read(sessionLoadingProvider)) {
+        return loc == '/loading' ? null : '/loading';
+      }
       // Signed in with Google but no record yet: straight to the join form.
       if (me == null) return loc == '/join' ? null : '/join';
       if (me.status != MemberStatus.active) {
         return loc == '/status' ? null : '/status';
       }
-      if (me.needsPasswordReset) {
-        return loc == '/set-password' ? null : '/set-password';
-      }
-      if (isPublic || loc == '/status' || loc == '/set-password') {
+      if (isPublic || loc == '/status' || loc == '/loading') {
         return '/home';
       }
       return null;
@@ -127,14 +132,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         '/welcome/events/:id',
         (s) => GuestEventScreen(eventId: s.pathParameters['id']!),
       ),
+      GoRoute(path: '/loading', builder: (_, _) => const SessionSplash()),
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/join', builder: (_, _) => const JoinScreen()),
-      GoRoute(path: '/forgot', builder: (_, _) => const ForgotPasswordScreen()),
       GoRoute(path: '/status', builder: (_, _) => const AccountStatusScreen()),
-      GoRoute(
-        path: '/set-password',
-        builder: (_, _) => const SetPasswordScreen(),
-      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),
         branches: [

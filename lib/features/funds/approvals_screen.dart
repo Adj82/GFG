@@ -13,6 +13,8 @@ import '../../data/models/models.dart';
 import '../../data/providers.dart';
 import '../../domain/actions/finance_actions.dart';
 import '../../domain/expense_rules.dart';
+import '../../core/utils/errors.dart';
+import '../../core/widgets/file_view.dart';
 
 /// Everything waiting on the signed-in person, with one-tap decisions.
 class ApprovalsScreen extends ConsumerWidget {
@@ -83,11 +85,15 @@ class _ApprovalCardState extends ConsumerState<_ApprovalCard> {
     setState(() => _busy = true);
     final a = ref.read(accessProvider)!;
     final next = ExpenseRules.stageAfterApproval(a, widget.expense);
-    await ref
-        .read(financeActionsProvider)
-        .decide(widget.expense, approve: true);
+    final ok = await guarded(
+      context,
+      () => ref
+          .read(financeActionsProvider)
+          .decide(widget.expense, approve: true),
+    );
     if (!mounted) return;
     setState(() => _busy = false);
+    if (!ok) return;
     Toast.show(
       context,
       next == ExpenseStage.approved
@@ -105,11 +111,14 @@ class _ApprovalCardState extends ConsumerState<_ApprovalCard> {
       confirmLabel: 'Return expense',
       destructive: true,
     );
-    if (reason == null) return;
-    await ref
-        .read(financeActionsProvider)
-        .decide(widget.expense, approve: false, note: reason);
-    if (mounted) {
+    if (reason == null || !mounted) return;
+    final ok = await guarded(
+      context,
+      () => ref
+          .read(financeActionsProvider)
+          .decide(widget.expense, approve: false, note: reason),
+    );
+    if (ok && mounted) {
       Toast.show(
         context,
         'Returned to ${memberName(ref.read(memberMapProvider), widget.expense.submittedBy)}',
@@ -183,12 +192,16 @@ class _ApprovalCardState extends ConsumerState<_ApprovalCard> {
                           icon: Icons.event_rounded,
                           dense: true,
                         ),
-                      if (e.receiptName != null)
-                        Pill(
-                          'Receipt attached',
-                          tone: Tone.green(context),
-                          icon: Icons.attach_file_rounded,
-                          dense: true,
+                      if (e.receiptRef != null)
+                        ActionChip(
+                          avatar: const Icon(
+                            Icons.attach_file_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('View receipt'),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () =>
+                              openStoredFile(context, ref, e.receiptRef!),
                         ),
                       Pill(
                         'Submitted ${Fmt.ago(e.submittedAt)}',

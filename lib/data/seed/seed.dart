@@ -1,7 +1,7 @@
 import 'dart:math';
 
+import '../../domain/chapter_setup.dart';
 import '../../domain/default_roles.dart';
-import '../local/local_repository.dart';
 import '../local/local_store.dart';
 import '../models/models.dart';
 import '../repositories/repository.dart';
@@ -10,10 +10,10 @@ import '../repositories/repository.dart';
 /// app always looks alive: an event this week, a hackathon in prep, expenses
 /// at every approval step, a recruitment drive in progress.
 ///
-/// Every seeded account signs in with [Seed.password].
+/// Sample data for tests and the offline demo build. Never in Firestore.
+/// Each seeded person signs in through the demo account picker.
 abstract final class Seed {
   static const orgId = 'gfg-kiit';
-  static const password = 'gfg@1234';
 
   /// Accounts shown on the sign-in screen in demo mode.
   static const demoAccounts = [
@@ -53,113 +53,7 @@ abstract final class Seed {
     // ── Domains (doc §3) ────────────────────────────────────────────────────
     const tech = Department.technical;
     const nonTech = Department.nonTechnical;
-    final domains = [
-      const Domain(
-        id: 'sysdev',
-        name: 'System Development',
-        department: tech,
-        icon: 'memory',
-        blurb: 'Low-level, OS and systems programming.',
-      ),
-      const Domain(
-        id: 'cloud',
-        name: 'Cloud',
-        department: tech,
-        icon: 'cloud',
-        blurb: 'Cloud platforms, DevOps and deployment.',
-      ),
-      const Domain(
-        id: 'app',
-        name: 'App Development',
-        department: tech,
-        icon: 'phone',
-        blurb: 'Flutter and native mobile apps.',
-      ),
-      const Domain(
-        id: 'web',
-        name: 'Web Development',
-        department: tech,
-        icon: 'web',
-        blurb: 'Frontend, backend and the chapter website.',
-      ),
-      const Domain(
-        id: 'cp',
-        name: 'Competitive Programming',
-        department: tech,
-        icon: 'code',
-        blurb: 'DSA, contests and the weekly ladder.',
-      ),
-      const Domain(
-        id: 'blockchain',
-        name: 'Blockchain',
-        department: tech,
-        icon: 'link',
-        blurb: 'Web3, smart contracts and protocols.',
-      ),
-      const Domain(
-        id: 'aiml',
-        name: 'AI/ML',
-        department: tech,
-        icon: 'brain',
-        blurb: 'Machine learning, data and GenAI.',
-      ),
-      const Domain(
-        id: 'cyber',
-        name: 'Cybersecurity',
-        department: tech,
-        icon: 'shield',
-        blurb: 'CTFs, security research and hygiene.',
-      ),
-      const Domain(
-        id: 'gamedev',
-        name: 'Game Development',
-        department: tech,
-        icon: 'game',
-        blurb: 'Unity, Godot and game jams.',
-      ),
-      const Domain(
-        id: 'admin',
-        name: 'Admin',
-        department: nonTech,
-        icon: 'admin',
-        blurb: 'Permissions, venues and paperwork.',
-      ),
-      const Domain(
-        id: 'marketing',
-        name: 'Marketing',
-        department: nonTech,
-        icon: 'campaign',
-        blurb: 'Outreach and campus promotion.',
-      ),
-      const Domain(
-        id: 'sponsorship',
-        name: 'Sponsorship',
-        department: nonTech,
-        icon: 'handshake',
-        blurb: 'Partners, sponsors and deals.',
-      ),
-      const Domain(
-        id: 'uiux',
-        name: 'UI/UX',
-        department: nonTech,
-        icon: 'palette',
-        blurb: 'Design for apps, posters and brand.',
-      ),
-      const Domain(
-        id: 'broadcasting',
-        name: 'Broadcasting',
-        department: nonTech,
-        icon: 'mic',
-        blurb: 'Photography, video and live coverage.',
-      ),
-      const Domain(
-        id: 'social',
-        name: 'Social Media',
-        department: nonTech,
-        icon: 'share',
-        blurb: 'Instagram, LinkedIn and X.',
-      ),
-    ];
+    const domains = ChapterSetup.domains;
 
     // ── People ──────────────────────────────────────────────────────────────
     Member m(
@@ -2003,12 +1897,7 @@ abstract final class Seed {
     await put(Collections.notices, notices);
     await put(Collections.audit, audit);
     await store.putAll(Collections.credentials, [
-      for (final mem in members)
-        {
-          'id': mem.id,
-          'email': mem.email,
-          'hash': LocalAuthRepository.hash(mem.email, password),
-        },
+      for (final mem in members) {'id': mem.id, 'email': mem.email},
     ]);
     await store.markSeeded();
   }

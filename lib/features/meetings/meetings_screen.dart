@@ -209,7 +209,6 @@ class _MeetingFormState extends ConsumerState<_MeetingForm> {
   Audience _audience = Audience.society;
   String? _domainId;
   Department? _dept;
-  var _busy = false;
 
   @override
   void dispose() {
@@ -227,7 +226,6 @@ class _MeetingFormState extends ConsumerState<_MeetingForm> {
     if (_audience == Audience.department && _dept == null) {
       return Toast.show(context, 'Pick a department', error: true);
     }
-    setState(() => _busy = true);
     await ref
         .read(meetingActionsProvider)
         .schedule(
@@ -259,7 +257,6 @@ class _MeetingFormState extends ConsumerState<_MeetingForm> {
       formKey: _form,
       title: 'Schedule a meeting',
       submitLabel: 'Schedule',
-      busy: _busy,
       onSubmit: _submit,
       children: [
         TextFormField(

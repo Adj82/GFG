@@ -5,8 +5,8 @@ import 'org.dart';
 /// signed in. When that person first signs in with Google using this email,
 /// the invite turns into their member record and is deleted.
 ///
-/// The id is the lower-cased email. Backend: readable only by the person whose
-/// verified token email matches the id (see firestore.rules).
+/// The id is the lower-cased email. Readable only by that person and by
+/// whoever can add members (see firestore.rules).
 class Invite implements Entity {
   const Invite({
     required this.id,

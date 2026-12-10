@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../theme/palette.dart';
 import '../utils/format.dart';
 import 'basics.dart';
+import '../utils/errors.dart';
 
 /// Comment thread for a task, event or expense (doc §5: "task- and
 /// event-scoped comment threads" ship before full domain chat).
@@ -48,17 +49,20 @@ class _CommentsThreadState extends ConsumerState<CommentsThread> {
     final text = _controller.text.trim();
     if (text.isEmpty || _busy) return;
     setState(() => _busy = true);
-    await ref
-        .read(commentActionsProvider)
-        .add(
-          parent: widget.parent,
-          parentId: widget.parentId,
-          text: text,
-          notifyIds: widget.notifyIds,
-          route: widget.route,
-          subject: widget.subject,
-        );
-    _controller.clear();
+    final ok = await guarded(
+      context,
+      () => ref
+          .read(commentActionsProvider)
+          .add(
+            parent: widget.parent,
+            parentId: widget.parentId,
+            text: text,
+            notifyIds: widget.notifyIds,
+            route: widget.route,
+            subject: widget.subject,
+          ),
+    );
+    if (ok) _controller.clear();
     if (mounted) setState(() => _busy = false);
   }
 

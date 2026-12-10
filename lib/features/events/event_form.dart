@@ -296,8 +296,8 @@ class _EventFormState extends ConsumerState<EventForm> {
                   ),
                   validator: (v) {
                     final n = int.tryParse((v ?? '').trim());
-                    return (n == null || n < 2 || n > 20)
-                        ? 'Use 2 to 20.'
+                    return (n == null || n < 2 || n > SocietyEvent.maxTeam)
+                        ? 'Use 2 to ${SocietyEvent.maxTeam}.'
                         : null;
                   },
                 ),
@@ -314,8 +314,8 @@ class _EventFormState extends ConsumerState<EventForm> {
                   validator: (v) {
                     final n = int.tryParse((v ?? '').trim());
                     final min = int.tryParse(_teamMin.text.trim()) ?? 2;
-                    return (n == null || n < min || n > 20)
-                        ? 'At least $min, at most 20.'
+                    return (n == null || n < min || n > SocietyEvent.maxTeam)
+                        ? 'At least $min, at most ${SocietyEvent.maxTeam}.'
                         : null;
                   },
                 ),

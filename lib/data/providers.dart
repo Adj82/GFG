@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app/env.dart';
 import '../domain/access.dart';
 import 'firebase/firebase_auth_repository.dart';
 import 'firebase/firestore_repository.dart';
@@ -9,18 +11,10 @@ import 'local/local_store.dart';
 import 'models/models.dart';
 import 'repositories/repository.dart';
 
-// ───────────────────────────────────────────────────────────────────────────
-// Backend switch.
-//
-// Everything below the "Repositories" line is the only place that knows the
-// data lives on the device. To move to Firebase, replace `LocalRepository` /
-// `LocalAuthRepository` with Firestore / Firebase Auth implementations of the
-// same interfaces. See BACKEND.md.
-// ───────────────────────────────────────────────────────────────────────────
+export '../app/env.dart' show kUseFirebase;
 
-/// Build with `--dart-define=USE_FIREBASE=true` to use Google sign-in and
-/// Firestore instead of the on-device demo data. See BACKEND.md.
-const kUseFirebase = bool.fromEnvironment('USE_FIREBASE');
+// Which backend: Firestore + Firebase Auth in every real build, the
+// on-device store (with sample data) in tests. See lib/app/env.dart.
 
 /// Overridden in main() once the store is opened.
 final localStoreProvider = Provider<LocalStore>(
@@ -81,35 +75,125 @@ final registrationRepo = _repo<EventRegistration>(
 );
 
 final inviteRepo = _repo<Invite>(Collections.invites, Invite.fromJson);
+final fileRepo = _repo<StoredFile>(Collections.files, StoredFile.fromJson);
 
 // Live collections ──────────────────────────────────────────────────────────
 
-/// Turns a repository into a synchronous, always-available list for widgets.
-Provider<List<T>> _live<T extends Entity>(Provider<Repository<T>> repo) {
-  final stream = StreamProvider<List<T>>((ref) => ref.watch(repo).watchAll());
+/// What the signed-in account may read decides which query a list runs. With
+/// Firestore, a query must be one the rules allow in full, or it fails; so
+/// each collection asks for exactly its readable slice (see firestore.rules).
+/// The on-device store has no rules and always returns everything.
+typedef _Query<T extends Entity> =
+    Stream<List<T>>? Function(Ref ref, Repository<T> repo);
+
+Provider<List<T>> _live<T extends Entity>(
+  Provider<Repository<T>> repo,
+  _Query<T> query,
+) {
+  final stream = StreamProvider<List<T>>((ref) {
+    final r = ref.watch(repo);
+    if (!kUseFirebase) return r.watchAll();
+    final q = query(ref, r);
+    if (q == null) return Stream.value(<T>[]);
+    // A refused or dropped listen keeps the last data on screen and is
+    // reported once in the console, instead of breaking the screen.
+    return q.handleError((Object e) => debugPrint('Could not load $T: $e'));
+  });
   return Provider<List<T>>((ref) {
     final async = ref.watch(stream);
-    return async.value ?? ref.read(repo).cached ?? <T>[];
+    return async.value ??
+        (kUseFirebase ? <T>[] : ref.read(repo).cached ?? <T>[]);
   });
 }
 
-final organizationsProvider = _live(orgRepo);
-final domainsProvider = _live(domainRepo);
-final rolesProvider = _live(roleRepo);
-final membersProvider = _live(memberRepo);
-final applicationsProvider = _live(applicationRepo);
-final tasksProvider = _live(taskRepo);
-final eventsProvider = _live(eventRepo);
-final attendanceProvider = _live(attendanceRepo);
-final announcementsProvider = _live(announcementRepo);
-final expensesProvider = _live(expenseRepo);
-final incomeProvider = _live(incomeRepo);
-final meetingsProvider = _live(meetingRepo);
-final vaultProvider = _live(vaultRepo);
-final commentsProvider = _live(commentRepo);
-final noticesProvider = _live(noticeRepo);
-final auditProvider = _live(auditRepo);
-final registrationsProvider = _live(registrationRepo);
+Stream<List<T>> _one<T extends Entity>(Repository<T> r, String id) =>
+    r.watchOne(id).map((x) => x == null ? <T>[] : [x]);
+
+/// Signed in with a member (Google) account.
+bool _signedIn(Ref ref) => ref.watch(authUserIdProvider) != null;
+
+/// Active member holding any of [perms]; with no perms, any active member.
+bool _active(Ref ref, [Set<Permission> perms = const {}]) {
+  final a = ref.watch(accessProvider);
+  if (a == null) return false;
+  return perms.isEmpty || perms.any(a.can);
+}
+
+Stream<List<T>>? _anyActive<T extends Entity>(Ref ref, Repository<T> r) =>
+    _active(ref) ? r.watchAll() : null;
+
+final organizationsProvider = _live<Organization>(
+  orgRepo,
+  (ref, r) => _signedIn(ref) ? r.watchAll() : null,
+);
+final domainsProvider = _live<Domain>(
+  domainRepo,
+  (ref, r) => _signedIn(ref) ? r.watchAll() : null,
+);
+final rolesProvider = _live<Role>(
+  roleRepo,
+  (ref, r) => _signedIn(ref) ? r.watchAll() : null,
+);
+final membersProvider = _live<Member>(memberRepo, (ref, r) {
+  if (_active(ref)) return r.watchAll();
+  final uid = ref.watch(authUserIdProvider);
+  return uid == null ? null : _one(r, uid);
+});
+final applicationsProvider = _live<Application>(applicationRepo, (ref, r) {
+  final a = ref.watch(accessProvider);
+  if (a != null && a.can(Permission.approveMembers)) {
+    if (a.can(Permission.viewAllDomains) || a.isSocietyWide) {
+      return r.watchAll();
+    }
+    final d = a.me.domainId;
+    if (d != null) return r.watchWhere('domainId', d);
+  }
+  final uid = ref.watch(authUserIdProvider);
+  return uid == null ? null : _one(r, uid);
+});
+final tasksProvider = _live<SocietyTask>(taskRepo, _anyActive);
+final eventsProvider = _live<SocietyEvent>(eventRepo, _anyActive);
+final attendanceProvider = _live<AttendanceRecord>(attendanceRepo, _anyActive);
+final announcementsProvider = _live<Announcement>(announcementRepo, _anyActive);
+final expensesProvider = _live<Expense>(expenseRepo, (ref, r) {
+  if (_active(ref, _financeReaders)) return r.watchAll();
+  final uid = ref.watch(authUserIdProvider);
+  return _active(ref) && uid != null ? r.watchWhere('submittedBy', uid) : null;
+});
+const _financeReaders = {
+  Permission.viewWallet,
+  Permission.viewScopedFinance,
+  Permission.reviewExpense,
+  Permission.verifyExpense,
+  Permission.approveExpense,
+  Permission.reimburse,
+};
+final incomeProvider = _live<Income>(
+  incomeRepo,
+  (ref, r) =>
+      _active(ref, {Permission.viewWallet, Permission.viewScopedFinance})
+      ? r.watchAll()
+      : null,
+);
+final meetingsProvider = _live<Meeting>(meetingRepo, _anyActive);
+final vaultProvider = _live<VaultItem>(vaultRepo, _anyActive);
+final commentsProvider = _live<Comment>(commentRepo, _anyActive);
+final noticesProvider = _live<Notice>(noticeRepo, (ref, r) {
+  final uid = ref.watch(authUserIdProvider);
+  return uid == null ? null : r.watchWhere('recipientId', uid);
+});
+final auditProvider = _live<AuditEntry>(
+  auditRepo,
+  (ref, r) => _active(ref, {Permission.viewAudit}) ? r.watchAll() : null,
+);
+final registrationsProvider = _live<EventRegistration>(
+  registrationRepo,
+  (ref, r) => _active(ref, {Permission.manageEvents}) ? r.watchAll() : null,
+);
+final invitesProvider = _live<Invite>(
+  inviteRepo,
+  (ref, r) => _active(ref, {Permission.manageMembers}) ? r.watchAll() : null,
+);
 
 // Lookups ───────────────────────────────────────────────────────────────────
 
@@ -159,12 +243,59 @@ final authUserIdProvider = Provider<String?>((ref) {
       : ref.read(authRepositoryProvider).currentUserId;
 });
 
-/// The signed-in member's record (any status), or null when signed out.
+final _selfStream = StreamProvider<Member?>((ref) {
+  final uid = ref.watch(authUserIdProvider);
+  if (uid == null) return Stream.value(null);
+  return ref.watch(memberRepo).watchOne(uid);
+});
+
+/// The signed-in member's record (any status), or null when signed out or
+/// not yet a member. Read on its own, so permissions never wait for (or
+/// depend on) the full member list.
 final currentMemberProvider = Provider<Member?>((ref) {
   final uid = ref.watch(authUserIdProvider);
   if (uid == null) return null;
-  return ref.watch(memberMapProvider)[uid];
+  final self = ref.watch(_selfStream);
+  if (self.hasValue) return self.value;
+  return kUseFirebase
+      ? null
+      : ref.read(memberRepo).cached?.where((m) => m.id == uid).firstOrNull;
 });
+
+/// Signed in, but the member record (or an invite being claimed) has not
+/// arrived yet. The router shows a splash instead of guessing.
+final sessionLoadingProvider = Provider<bool>((ref) {
+  if (ref.watch(authUserIdProvider) == null) return false;
+  if (ref.watch(claimingInviteProvider)) return true;
+  if (!kUseFirebase) return false;
+  final self = ref.watch(_selfStream);
+  if (!self.hasValue && !self.hasError) return true;
+  // Roles must be in before permissions can be worked out.
+  final me = self.value;
+  return me != null &&
+      me.isActive &&
+      ref.watch(roleMapProvider)[me.roleId] == null &&
+      ref.watch(rolesProvider).isEmpty;
+});
+
+/// True while a first sign-in turns an invite into a member record.
+final claimingInviteProvider = NotifierProvider<_Flag, bool>(_Flag.new);
+
+/// Why the last sign-in was turned away (for example, not a campus
+/// account). Shown on the sign-in screen, cleared by the next attempt.
+final signInErrorProvider = NotifierProvider<_Message, String?>(_Message.new);
+
+class _Message extends Notifier<String?> {
+  @override
+  String? build() => null;
+  void set(String? v) => state = v;
+}
+
+class _Flag extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void set(bool v) => state = v;
+}
 
 /// Permissions for the signed-in, active member. Null if signed out or not active.
 final accessProvider = Provider<Access?>((ref) {

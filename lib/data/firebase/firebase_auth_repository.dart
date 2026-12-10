@@ -6,130 +6,127 @@ import 'package:google_sign_in/google_sign_in.dart' hide GoogleIdentity;
 
 import '../repositories/repository.dart';
 
-/// Firebase Auth with Google as the only way in, limited to one email domain.
+/// Firebase Auth. Members sign in with Google, limited to one email domain;
+/// visitors who register for an event get a silent anonymous account.
 ///
-/// The domain is enforced three times: Google is asked to show only that
-/// domain (`hostedDomain` / `hd`), this class rejects any other address and
-/// signs out again, and the Firestore rules refuse anyone whose verified token
-/// email is outside the domain.
+/// Google's picker is not limited to one domain (some campus addresses are
+/// personal Google accounts, which a hosted-domain hint would hide). Instead
+/// `AuthActions.completeSignIn` signs out any other address, and the
+/// Firestore rules refuse any token whose verified email is outside it.
+///
+/// Anonymous (visitor) accounts never count as a signed-in member:
+/// [currentUserId] and [watchUserId] report them as signed out.
 class FirebaseAuthRepository implements AuthRepository {
   FirebaseAuthRepository([FirebaseAuth? auth])
-    : _auth = auth ?? FirebaseAuth.instance {
-    if (kIsWeb) {
-      _auth.getRedirectResult().catchError((_) => null);
+    : _auth = auth ?? FirebaseAuth.instance;
+
+  final FirebaseAuth _auth;
+  var _initialised = false;
+
+  static String? _memberUid(User? u) =>
+      u == null || u.isAnonymous ? null : u.uid;
+
+  @override
+  String? get currentUserId => _memberUid(_auth.currentUser);
+
+  @override
+  String? get currentEmail {
+    final u = _auth.currentUser;
+    return u == null || u.isAnonymous ? null : u.email?.toLowerCase();
+  }
+
+  @override
+  String? get currentName {
+    final u = _auth.currentUser;
+    return u == null || u.isAnonymous ? null : u.displayName;
+  }
+
+  @override
+  Stream<String?> watchUserId() =>
+      _auth.authStateChanges().map(_memberUid).distinct();
+
+  @override
+  Future<String> guestId() async {
+    final u = _auth.currentUser;
+    if (u != null) return u.uid;
+    try {
+      final cred = await _auth.signInAnonymously();
+      return cred.user!.uid;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'operation-not-allowed' ||
+          e.code == 'admin-restricted-operation') {
+        throw const AuthFailure(
+          'Visitor sign-ups are switched off. The chapter needs to enable '
+          'Anonymous sign-in in Firebase.',
+        );
+      }
+      throw AuthFailure(e.message ?? 'Could not start a visitor session.');
     }
   }
 
-  final FirebaseAuth _auth;
-  String? _initialisedFor;
+  @override
+  String? get currentGuestId => _auth.currentUser?.uid;
 
   @override
-  String? get currentUserId => _auth.currentUser?.uid;
-
-  @override
-  String? get currentEmail => _auth.currentUser?.email?.toLowerCase();
-
-  @override
-  Stream<String?> watchUserId() => _auth.authStateChanges().map((u) => u?.uid);
-
-  @override
-  Future<GoogleIdentity> signInWithGoogle({
+  Future<void> signInWithGoogle({
     required String allowedDomain,
     String? simulatedEmail,
   }) async {
-    UserCredential? cred;
     try {
       if (kIsWeb) {
         final provider = GoogleAuthProvider()
-          ..setCustomParameters({
-            'prompt': 'select_account',
-          });
+          ..setCustomParameters({'prompt': 'select_account'});
         try {
-          cred = await _auth.signInWithPopup(provider);
+          await _auth.signInWithPopup(provider);
         } on FirebaseAuthException catch (e) {
-          if (e.code == 'popup-blocked' ||
-              e.code == 'popup-closed-by-user' ||
-              e.code == 'cancelled-popup-request') {
+          if (e.code == 'popup-blocked') {
+            // Browser blocked the popup: go via a full-page redirect. The page
+            // reloads signed in and AuthActions.completeSignIn finishes up.
             await _auth.signInWithRedirect(provider);
-            return GoogleIdentity(uid: '', email: '', name: '');
+            return;
           }
           rethrow;
         }
       } else {
-        if (_initialisedFor != allowedDomain) {
-          await GoogleSignIn.instance.initialize(hostedDomain: allowedDomain);
-          _initialisedFor = allowedDomain;
+        if (!_initialised) {
+          await GoogleSignIn.instance.initialize();
+          _initialised = true;
         }
         final account = await GoogleSignIn.instance.authenticate();
         final idToken = account.authentication.idToken;
         if (idToken == null) {
           throw const AuthFailure('Google did not return a sign-in token.');
         }
-        cred = await _auth.signInWithCredential(
+        await _auth.signInWithCredential(
           GoogleAuthProvider.credential(idToken: idToken),
         );
       }
     } on GoogleSignInException catch (e) {
-      throw AuthFailure('Sign-in error: ${e.description ?? e.toString()}');
-    } on FirebaseAuthException catch (e) {
-      if (e.code == 'unauthorized-domain') {
-        throw const AuthFailure(
-          'Domain not authorized in Firebase Console. Add geeksforgeeks-psi.vercel.app under Auth > Settings > Authorized domains.',
-        );
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        throw const AuthFailure('Sign-in was cancelled.');
       }
-      throw AuthFailure(
-        'Google Sign-In Error [${e.code}]: ${e.message ?? 'Unknown error'}',
-      );
-    } catch (e) {
-      throw AuthFailure('Sign-in error: ${e.toString()}');
-    }
-
-    final user = cred?.user ?? _auth.currentUser;
-    final email = user?.email?.toLowerCase() ?? '';
-    if (user == null || !email.endsWith('@$allowedDomain')) {
-      await signOut();
-      throw AuthFailure('Use your @$allowedDomain Google account ($email).');
-    }
-    return GoogleIdentity(
-      uid: user.uid,
-      email: email,
-      name: user.displayName ?? email.split('@').first,
-    );
-  }
-
-  // Password sign-in exists only for the on-device demo. In Firebase mode the
-  // sign-in screen offers Google alone.
-  @override
-  Future<String> signIn({required String email, required String password}) async {
-    try {
-      final cred = await _auth.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-      return cred.user!.uid;
+      throw AuthFailure(e.description ?? 'Google sign-in failed.');
     } on FirebaseAuthException catch (e) {
-      throw AuthFailure(e.message ?? 'Sign in failed. Use Continue with Google.');
+      throw AuthFailure(switch (e.code) {
+        'popup-closed-by-user' ||
+        'cancelled-popup-request' => 'Sign-in was cancelled.',
+        'unauthorized-domain' =>
+          'This web address is not authorised for sign-in. Add it in '
+              'Firebase → Authentication → Settings → Authorised domains.',
+        'network-request-failed' => 'No connection. Check your internet.',
+        _ => e.message ?? 'Google sign-in failed.',
+      });
     }
   }
-
-  @override
-  Future<String> signUp({required String email, required String password}) =>
-      throw const AuthFailure('Sign in with Google.');
-
-  @override
-  Future<void> changePassword({required String newPassword}) =>
-      throw const AuthFailure('Accounts use Google; there is no password.');
-
-  @override
-  Future<void> requestPasswordReset({required String email}) =>
-      throw const AuthFailure('Accounts use Google; there is no password.');
 
   @override
   Future<void> signOut() async {
-    try {
-      await GoogleSignIn.instance.signOut();
-    } catch (_) {
-      // Not signed in through the native flow (web, or already out).
+    if (!kIsWeb) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {
+        // Never signed in through the native flow.
+      }
     }
     await _auth.signOut();
   }

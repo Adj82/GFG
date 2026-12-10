@@ -117,8 +117,7 @@ class Expense implements Entity {
   /// File name shown in the UI.
   final String? receiptName;
 
-  /// Where the receipt lives. Local path today; Storage path once the backend
-  /// is in (`orgs/{orgId}/receipts/{expenseId}`).
+  /// Id of the receipt in `files` (see StoredFile).
   final String? receiptRef;
   final ExpenseStage stage;
   final List<ApprovalStep> history;

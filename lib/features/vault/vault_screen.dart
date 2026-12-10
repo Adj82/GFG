@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +17,8 @@ import '../../data/derived.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
 import '../../domain/actions/work_actions.dart';
+import '../../core/widgets/file_view.dart';
+import '../../domain/actions/file_actions.dart';
 
 final _cat = StateProvider<VaultCategory?>((ref) => null);
 
@@ -119,10 +123,11 @@ class VaultScreen extends ConsumerWidget {
                                 },
                               )
                             : const Icon(Icons.open_in_new_rounded, size: 18),
-                        onTap: items[i].url.isEmpty
-                            ? () => Toast.show(
+                        onTap: items[i].fileRef != null
+                            ? () => openStoredFile(
                                 context,
-                                'Files open once storage is connected',
+                                ref,
+                                items[i].fileRef!,
                               )
                             : () => launchUrl(Uri.parse(items[i].url)),
                       ),
@@ -151,8 +156,7 @@ class _VaultFormState extends ConsumerState<_VaultForm> {
   final _desc = TextEditingController();
   VaultCategory _category = VaultCategory.values.first;
   var _isFile = false;
-  PlatformFile? _file;
-  int _fileSize = 0;
+  ({Uint8List bytes, String name, String mime})? _file;
 
   @override
   void dispose() {
@@ -169,11 +173,13 @@ class _VaultFormState extends ConsumerState<_VaultForm> {
     }
     final acts = ref.read(vaultActionsProvider);
     if (_isFile) {
+      final f = _file!;
+      final id = await ref.read(fileActionsProvider).upload(f.name, f.bytes);
       await acts.addFile(
         title: _title.text,
-        fileName: _file!.name,
-        sizeBytes: _fileSize,
-        localPath: _file!.path,
+        fileName: f.name,
+        sizeBytes: f.bytes.length,
+        fileId: id,
         category: _category,
         description: _desc.text,
       );
@@ -225,14 +231,18 @@ class _VaultFormState extends ConsumerState<_VaultForm> {
           icon: const Icon(Icons.upload_file_rounded),
           label: Text(_file?.name ?? 'Choose a file'),
           onPressed: () async {
-            final f = await FilePicker.pickFile();
+            final f = await FilePicker.pickFile(
+              type: FileType.custom,
+              allowedExtensions: FileActions.allowed,
+            );
             if (f == null) return;
-            final size = await f.xFile.length();
-            if (mounted) {
-              setState(() {
-                _file = f;
-                _fileSize = size;
-              });
+            final raw = await f.xFile.readAsBytes();
+            if (!context.mounted) return;
+            try {
+              final prepared = FileActions.prepare(f.name, raw);
+              setState(() => _file = prepared);
+            } on FileProblem catch (e) {
+              Toast.show(context, e.message, error: true);
             }
           },
         )

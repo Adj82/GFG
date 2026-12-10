@@ -10,8 +10,8 @@ const _uuid = Uuid();
 /// Shared plumbing for every action class: who is acting, ids, inbox
 /// notifications and the audit log.
 ///
-/// Backend: notifications and audit entries move to Cloud Functions
-/// triggered by the writes, so a client can't skip or forge them.
+/// The rules make the audit log append-only and tie each entry to the
+/// person who wrote it.
 abstract class ActionsBase {
   ActionsBase(this.ref);
 

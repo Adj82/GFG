@@ -1,7 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 
 import '../models/json.dart';
 import '../repositories/repository.dart';
@@ -24,6 +21,24 @@ class LocalRepository<T extends Entity> implements Repository<T> {
   Stream<List<T>> watchAll() => _store.watch(_collection).map(_decode);
 
   @override
+  Stream<List<T>> watchWhere(String field, Object value) => _store
+      .watch(_collection)
+      .map(
+        (docs) => _decode([
+          for (final d in docs)
+            if (d[field] == value) d,
+        ]),
+      );
+
+  @override
+  Stream<T?> watchOne(String id) => _store.watch(_collection).map((docs) {
+    for (final d in docs) {
+      if (d['id'] == id) return _fromJson(d);
+    }
+    return null;
+  });
+
+  @override
   Future<List<T>> fetchAll() async => _decode(_store.all(_collection));
 
   @override
@@ -43,18 +58,14 @@ class LocalRepository<T extends Entity> implements Repository<T> {
   Future<void> delete(String id) => _store.remove(_collection, id);
 }
 
-/// Stand-in for Firebase Auth. Passwords are stored as salted SHA-256 hashes
-/// on the device — fine for a demo build, replaced entirely by Firebase Auth.
+/// Stand-in for Firebase Auth on the on-device store (tests and the offline
+/// demo). "Google" sign-in takes the email typed into the demo picker.
 class LocalAuthRepository implements AuthRepository {
   LocalAuthRepository(this._store) : _userId = _store.sessionUserId;
 
   final LocalStore _store;
   String? _userId;
   final _changes = StreamController<String?>.broadcast();
-
-  static String hash(String email, String password) => sha256
-      .convert(utf8.encode('societyos:${email.toLowerCase()}:$password'))
-      .toString();
 
   Json? _credentialFor(String email) {
     final e = email.trim().toLowerCase();
@@ -80,61 +91,36 @@ class LocalAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<String> signIn({
-    required String email,
-    required String password,
-  }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    final cred = _credentialFor(email);
-    if (cred == null) {
-      throw const AuthFailure(
-        'No account uses that email. Check it, or request to join.',
-      );
-    }
-    if (cred['hash'] != hash(email, password)) {
-      throw const AuthFailure('That password is incorrect.');
-    }
-    await _setUser(cred['id'] as String);
-    return cred['id'] as String;
-  }
-
-  @override
-  Future<String> signUp({
-    required String email,
-    required String password,
-  }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 350));
-    if (_credentialFor(email) != null) {
-      throw const AuthFailure(
-        'An account with this email already exists. Sign in instead.',
-      );
-    }
-    final id = 'u_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
-    await _store.put(Collections.credentials, {
-      'id': id,
-      'email': email.trim().toLowerCase(),
-      'hash': hash(email, password),
-    });
-    await _setUser(id);
-    return id;
-  }
-
-  @override
   String? get currentEmail {
     final id = _userId;
     if (id == null) return null;
     return _store.get(Collections.credentials, id)?['email'] as String?;
   }
 
-  /// Stands in for the Google account picker: the demo screen asks which
-  /// address to "sign in" with, and this applies the same domain rule the real
-  /// thing does.
   @override
-  Future<GoogleIdentity> signInWithGoogle({
+  String? get currentName => null;
+
+  static const _guestKey = 'guest.uid';
+
+  @override
+  String? get currentGuestId => _store.setting(_guestKey);
+
+  @override
+  Future<String> guestId() async {
+    final existing = currentGuestId;
+    if (existing != null) return existing;
+    final id = 'g_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    await _store.setSetting(_guestKey, id);
+    return id;
+  }
+
+  /// Applies the same domain rule as the real sign-in.
+  @override
+  Future<void> signInWithGoogle({
     required String allowedDomain,
     String? simulatedEmail,
   }) async {
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+    await Future<void>.delayed(const Duration(milliseconds: 200));
     final email = (simulatedEmail ?? '').trim().toLowerCase();
     if (email.isEmpty) throw const AuthFailure('Sign-in was cancelled.');
     if (!email.endsWith('@$allowedDomain')) {
@@ -143,34 +129,10 @@ class LocalAuthRepository implements AuthRepository {
     var cred = _credentialFor(email);
     if (cred == null) {
       final id = 'u_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
-      cred = {'id': id, 'email': email, 'hash': ''};
+      cred = {'id': id, 'email': email};
       await _store.put(Collections.credentials, cred);
     }
     await _setUser(cred['id'] as String);
-    final local = email.split('@').first;
-    return GoogleIdentity(uid: cred['id'] as String, email: email, name: local);
-  }
-
-  @override
-  Future<void> changePassword({required String newPassword}) async {
-    final id = _userId;
-    if (id == null) {
-      throw const AuthFailure('Sign in again to change your password.');
-    }
-    final cred = _store.get(Collections.credentials, id);
-    if (cred == null) throw const AuthFailure('Account not found.');
-    await _store.put(Collections.credentials, {
-      ...cred,
-      'hash': hash(cred['email'] as String, newPassword),
-    });
-  }
-
-  @override
-  Future<void> requestPasswordReset({required String email}) async {
-    await Future<void>.delayed(const Duration(milliseconds: 300));
-    if (_credentialFor(email) == null) {
-      throw const AuthFailure('No account uses that email.');
-    }
   }
 
   @override

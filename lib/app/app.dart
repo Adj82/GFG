@@ -3,12 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/utils/errors.dart';
 import '../data/providers.dart';
+import '../domain/actions/people_actions.dart';
 import 'router.dart';
 
-/// Demo mode shows one-tap demo accounts on the sign-in screen and the
-/// "Reset demo data" setting. Turn off for a real release.
-const kDemoMode = false;
+export 'env.dart';
 
 class ThemeModeController extends Notifier<ThemeMode> {
   static const _key = 'themeMode';
@@ -32,6 +32,10 @@ final themeModeProvider = NotifierProvider<ThemeModeController, ThemeMode>(
   ThemeModeController.new,
 );
 
+/// For messages that are not tied to one screen (a failed sign-in after a
+/// redirect, for example).
+final appMessenger = GlobalKey<ScaffoldMessengerState>();
+
 class SocietyApp extends ConsumerWidget {
   const SocietyApp({super.key});
 
@@ -39,7 +43,20 @@ class SocietyApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     final mode = ref.watch(themeModeProvider);
+    // Finish every sign-in, including one that came back from a web redirect.
+    ref.listen(authUserIdProvider, (prev, next) {
+      if (next == null || next == prev) return;
+      // A refusal is shown on the sign-in screen (signInErrorProvider).
+      ref.read(authActionsProvider).completeSignIn().catchError((Object e) {
+        if (ref.read(signInErrorProvider) == null) {
+          appMessenger.currentState?.showSnackBar(
+            SnackBar(content: Text(friendlyError(e))),
+          );
+        }
+      });
+    });
     return MaterialApp.router(
+      scaffoldMessengerKey: appMessenger,
       title: 'SocietyOS · GFG KIIT',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),

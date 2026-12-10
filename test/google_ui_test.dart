@@ -36,9 +36,13 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Continue'));
       await tester.pumpAndSettle();
     } else {
-      final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MaterialApp)),
+      );
       try {
-        await container.read(authActionsProvider).signInWithGoogle(simulatedEmail: email);
+        await container
+            .read(authActionsProvider)
+            .signInWithGoogle(simulatedEmail: email);
       } catch (_) {}
       await tester.pumpAndSettle();
     }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../data/models/models.dart';
 import '../theme/app_theme.dart';
 import '../theme/palette.dart';
+import '../utils/errors.dart';
 import '../utils/format.dart';
 import 'basics.dart';
 
@@ -28,7 +29,7 @@ Future<T?> showFormSheet<T>(
 }
 
 /// Title + scrolling fields + a pinned primary button.
-class FormSheet extends StatelessWidget {
+class FormSheet extends StatefulWidget {
   const FormSheet({
     super.key,
     required this.title,
@@ -44,15 +45,33 @@ class FormSheet extends StatelessWidget {
   final String? subtitle;
   final List<Widget> children;
   final String submitLabel;
-  final VoidCallback? onSubmit;
+
+  /// Shows a spinner while it runs; if it throws, the reason is shown and
+  /// the sheet stays open so nothing typed is lost.
+  final Future<void> Function()? onSubmit;
   final bool busy;
   final GlobalKey<FormState>? formKey;
+
+  @override
+  State<FormSheet> createState() => _FormSheetState();
+}
+
+class _FormSheetState extends State<FormSheet> {
+  var _running = false;
+
+  Future<void> _submit() async {
+    final run = widget.onSubmit;
+    if (run == null || _running) return;
+    setState(() => _running = true);
+    await guarded(context, run);
+    if (mounted) setState(() => _running = false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return Form(
-      key: formKey,
+      key: widget.formKey,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -62,11 +81,11 @@ class FormSheet extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: context.text.headlineSmall),
-                if (subtitle != null) ...[
+                Text(widget.title, style: context.text.headlineSmall),
+                if (widget.subtitle != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                    subtitle!,
+                    widget.subtitle!,
                     style: context.text.bodyMedium?.copyWith(color: p.inkMuted),
                   ),
                 ],
@@ -84,9 +103,9 @@ class FormSheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (var i = 0; i < children.length; i++) ...[
+                  for (var i = 0; i < widget.children.length; i++) ...[
                     if (i > 0) const SizedBox(height: Gap.lg),
-                    children[i],
+                    widget.children[i],
                   ],
                 ],
               ),
@@ -103,8 +122,8 @@ class FormSheet extends StatelessWidget {
               border: Border(top: BorderSide(color: p.line)),
             ),
             child: FilledButton(
-              onPressed: busy ? null : onSubmit,
-              child: busy
+              onPressed: widget.busy || _running ? null : _submit,
+              child: widget.busy || _running
                   ? SizedBox(
                       width: 22,
                       height: 22,
@@ -113,7 +132,7 @@ class FormSheet extends StatelessWidget {
                         color: p.inkMuted,
                       ),
                     )
-                  : Text(submitLabel),
+                  : Text(widget.submitLabel),
             ),
           ),
         ],

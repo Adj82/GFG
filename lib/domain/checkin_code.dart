@@ -8,7 +8,6 @@ import 'package:crypto/crypto.dart';
 /// [window]. A screenshot forwarded to a group chat stops working within
 /// a minute, which a static QR does not.
 ///
-/// Backend: keep the event secret server-side and verify in a Cloud Function.
 abstract final class CheckInCode {
   static const window = Duration(seconds: 30);
   static const scheme = 'societyos';

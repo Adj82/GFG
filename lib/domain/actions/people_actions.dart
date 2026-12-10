@@ -27,53 +27,78 @@ class AuthActions extends ActionsBase {
     return null;
   }
 
-  Future<void> signIn(String email, String password) =>
-      _auth.signIn(email: email.trim().toLowerCase(), password: password);
+  /// Campus email domain. Read from the organisation once it is loaded;
+  /// before sign-in nothing is readable yet, so KIIT is the fallback.
+  String get _domain =>
+      ref.read(organizationProvider)?.emailDomain ?? 'kiit.ac.in';
 
-  /// Google sign-in, limited to the campus domain. Three outcomes:
-  /// a returning member just lands in the app; someone the President or VP
-  /// added beforehand (an [Invite]) is turned into a member on the spot; and
-  /// anyone else is signed in but has no record yet, so the app sends them to
-  /// the join form.
+  /// Google sign-in, then [completeSignIn].
   Future<void> signInWithGoogle({String? simulatedEmail}) async {
-    final domain = ref.read(organizationProvider)?.emailDomain ?? 'kiit.ac.in';
-    final who = await _auth.signInWithGoogle(
-      allowedDomain: domain,
+    ref.read(signInErrorProvider.notifier).set(null);
+    await _auth.signInWithGoogle(
+      allowedDomain: _domain,
       simulatedEmail: simulatedEmail,
     );
-    if (!who.email.toLowerCase().endsWith('@$domain')) {
+    await completeSignIn();
+  }
+
+  Future<void>? _completing;
+
+  /// Runs after every sign-in, including a web redirect that reloads the page
+  /// (the app calls it whenever the signed-in account changes):
+  /// - any address outside the campus domain is signed out again;
+  /// - someone the President or VP added beforehand (an [Invite]) becomes a
+  ///   member with that role on the spot;
+  /// - anyone else stays signed in without a record, and the router sends
+  ///   them to the join form.
+  Future<void> completeSignIn() =>
+      _completing ??= _complete().whenComplete(() => _completing = null);
+
+  Future<void> _complete() async {
+    final uid = _auth.currentUserId;
+    if (uid == null) return;
+    final email = _auth.currentEmail ?? '';
+    if (!email.endsWith('@$_domain')) {
+      final why = email.isEmpty
+          ? 'Google did not share an email address.'
+          : '$email is not a campus account. Use your @$_domain Google account.';
+      ref.read(signInErrorProvider.notifier).set(why);
       await _auth.signOut();
-      throw AuthFailure('Use your @$domain Google account.');
+      throw AuthFailure(why);
     }
-    final members = ref.read(memberRepo);
-    if (await members.fetch(who.uid) != null) return;
-    final invite = await ref.read(inviteRepo).fetch(who.email.toLowerCase());
-    if (invite == null) return;
-    await members.save(
-      Member(
-        id: who.uid,
-        name: invite.name.trim().isEmpty ? who.name : invite.name.trim(),
-        email: who.email.toLowerCase(),
-        roleId: invite.roleId,
-        status: MemberStatus.active,
-        joinedAt: now,
-        domainId: invite.domainId,
-        department: invite.department,
-      ),
-    );
-    await ref.read(inviteRepo).delete(invite.id);
+    final flag = ref.read(claimingInviteProvider.notifier);
+    flag.set(true);
+    try {
+      final members = ref.read(memberRepo);
+      if (await members.fetch(uid) != null) return;
+      final invite = await ref.read(inviteRepo).fetch(email);
+      if (invite == null) return;
+      final fromGoogle = _auth.currentName?.trim() ?? '';
+      await members.save(
+        Member(
+          id: uid,
+          name: invite.name.trim().isNotEmpty
+              ? invite.name.trim()
+              : (fromGoogle.isNotEmpty ? fromGoogle : email.split('@').first),
+          email: email,
+          roleId: invite.roleId,
+          status: MemberStatus.active,
+          joinedAt: now,
+          domainId: invite.domainId,
+          department: invite.department,
+        ),
+      );
+      await ref.read(inviteRepo).delete(invite.id);
+    } finally {
+      flag.set(false);
+    }
   }
 
   Future<void> signOut() => _auth.signOut();
 
-  Future<void> requestPasswordReset(String email) =>
-      _auth.requestPasswordReset(email: email);
-
   /// Member sign-up (doc §4): campus email, pick a domain, wait for a lead.
   Future<void> applyToJoin({
     required String name,
-    required String email,
-    String? password,
     required String domainId,
     required int year,
     required String branch,
@@ -81,14 +106,11 @@ class AuthActions extends ActionsBase {
     String experience = '',
     String portfolio = '',
   }) async {
-    // Signed in with Google already: no password, and the email is Google's.
-    final signedIn = _auth.currentUserId;
-    final String uid;
-    if (signedIn != null) {
-      uid = signedIn;
-      email = _auth.currentEmail ?? email;
-    } else {
-      uid = await _auth.signUp(email: email, password: password ?? '');
+    // Always the signed-in Google account; the email is Google's.
+    final uid = _auth.currentUserId;
+    final email = _auth.currentEmail;
+    if (uid == null || email == null) {
+      throw const AuthFailure('Sign in with Google first.');
     }
     final at = now;
     await ref
@@ -129,15 +151,6 @@ class AuthActions extends ActionsBase {
       body: '${name.trim()} wants to join $domain.',
       route: '/people/requests/$uid',
     );
-  }
-
-  Future<void> changePassword(String newPassword) async {
-    await _auth.changePassword(newPassword: newPassword);
-    final uid = ref.read(authUserIdProvider);
-    final me = uid == null ? null : ref.read(memberMapProvider)[uid];
-    if (me != null && me.needsPasswordReset) {
-      await ref.read(memberRepo).save(me.copyWith(needsPasswordReset: false));
-    }
   }
 
   Future<void> updateProfile(Member updated) =>

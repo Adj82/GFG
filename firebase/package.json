@@ -2,12 +2,18 @@
   "name": "societyos-firebase-bootstrap",
   "version": "1.0.0",
   "type": "module",
-  "description": "One-time Firestore bootstrapper for SocietyOS (GFG KIIT)",
+  "description": "Firestore setup and rules tests for SocietyOS (GFG KIIT)",
   "main": "bootstrap.mjs",
   "scripts": {
-    "bootstrap": "node bootstrap.mjs"
+    "bootstrap": "node bootstrap.mjs",
+    "test:rules": "cd .. && firebase emulators:exec --only firestore --project demo-societyos \"node --test firebase/test/rules.test.mjs\""
   },
   "dependencies": {
     "firebase-admin": "^12.0.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.0.0"
   }
 }

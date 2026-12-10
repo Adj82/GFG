@@ -58,6 +58,9 @@ class SocietyEvent implements Entity {
   final double budget;
   final int? capacity;
 
+  /// Largest team the visitor rules can check (firestore.rules).
+  static const maxTeam = 6;
+
   /// Team size including the person registering. 1 and 1 means solo.
   final int teamMin;
   final int teamMax;
@@ -71,8 +74,7 @@ class SocietyEvent implements Entity {
             : 'Teams of $teamMin to $teamMax');
   final List<String> rsvpIds;
 
-  /// Seed for rotating check-in codes.
-  /// Backend: keep this server-side and verify codes in a Cloud Function.
+  /// Seed for rotating check-in codes. Never copied to the visitors' copy.
   final String checkInSecret;
   final bool checkInOpen;
   final bool cancelled;

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +12,7 @@ import '../../core/widgets/forms.dart';
 import '../../core/widgets/icons.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
+import '../../domain/actions/file_actions.dart';
 import '../../domain/actions/finance_actions.dart';
 import '../../domain/expense_rules.dart';
 
@@ -32,11 +35,10 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   final _desc = TextEditingController();
   ExpenseCategory _category = ExpenseCategory.food;
   late String? _eventId = widget.eventId;
-  PlatformFile? _receipt;
-  int _receiptSize = 0;
-  String? _receiptPath;
+
+  /// Prepared (shrunk) receipt, ready to upload.
+  ({Uint8List bytes, String name, String mime})? _receipt;
   String? _receiptError;
-  var _busy = false;
 
   @override
   void dispose() {
@@ -49,17 +51,20 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
   Future<void> _pick() async {
     final f = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf', 'heic'],
+      allowedExtensions: FileActions.allowed,
     );
     if (f == null) return;
-    final size = await f.xFile.length();
-    if (!mounted) return;
-    setState(() {
-      _receipt = f;
-      _receiptSize = size;
-      _receiptPath = f.path; // null on web: bytes only
-      _receiptError = null;
-    });
+    final raw = await f.xFile.readAsBytes();
+    try {
+      final prepared = FileActions.prepare(f.name, raw);
+      if (!mounted) return;
+      setState(() {
+        _receipt = prepared;
+        _receiptError = null;
+      });
+    } on FileProblem catch (e) {
+      if (mounted) setState(() => _receiptError = e.message);
+    }
   }
 
   Future<void> _submit() async {
@@ -71,7 +76,9 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
       );
     }
     if (!valid || _receipt == null) return;
-    setState(() => _busy = true);
+    final receiptId = await ref
+        .read(fileActionsProvider)
+        .upload(_receipt!.name, _receipt!.bytes);
     await ref
         .read(financeActionsProvider)
         .submit(
@@ -81,7 +88,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
           description: _desc.text,
           eventId: _eventId,
           receiptName: _receipt!.name,
-          receiptRef: _receiptPath,
+          receiptRef: receiptId,
         );
     if (!mounted) return;
     Navigator.pop(context);
@@ -121,7 +128,6 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
       title: 'Submit an expense',
       subtitle: 'It goes to: $route',
       submitLabel: 'Submit for review',
-      busy: _busy,
       onSubmit: _submit,
       children: [
         TextFormField(
@@ -217,7 +223,7 @@ class _ExpenseFormState extends ConsumerState<ExpenseForm> {
                           ),
                           if (_receipt != null)
                             Text(
-                              Fmt.fileSize(_receiptSize),
+                              Fmt.fileSize(_receipt!.bytes.length),
                               style: context.text.bodySmall,
                             ),
                         ],
@@ -270,7 +276,6 @@ class _IncomeFormState extends ConsumerState<IncomeForm> {
   IncomeSource _source = IncomeSource.sponsorship;
   DateTime _date = DateTime.now();
   String? _eventId;
-  var _busy = false;
 
   @override
   void dispose() {
@@ -282,7 +287,6 @@ class _IncomeFormState extends ConsumerState<IncomeForm> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
-    setState(() => _busy = true);
     await ref
         .read(financeActionsProvider)
         .logIncome(
@@ -308,7 +312,6 @@ class _IncomeFormState extends ConsumerState<IncomeForm> {
       title: 'Log income',
       subtitle: 'Money coming into the chapter wallet.',
       submitLabel: 'Log income',
-      busy: _busy,
       onSubmit: _submit,
       children: [
         TextFormField(

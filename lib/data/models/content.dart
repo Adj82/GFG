@@ -243,7 +243,7 @@ class VaultItem implements Entity {
   final String url;
   final String? fileName;
 
-  /// Local path today; Storage path once the backend is in.
+  /// Id of the file in `files` (see StoredFile); null for links.
   final String? fileRef;
   final int? sizeBytes;
   final String description;

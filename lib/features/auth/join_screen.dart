@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/app.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
+import '../../core/utils/errors.dart';
 import '../../core/widgets/basics.dart';
 import '../../core/widgets/forms.dart';
 import '../../core/widgets/icons.dart';
@@ -25,7 +26,6 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
-  final _password = TextEditingController();
   final _branch = TextEditingController();
   final _why = TextEditingController();
   final _experience = TextEditingController();
@@ -34,22 +34,12 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
   int _year = 1;
   var _seeded = false;
 
-  /// Signed in with Google already, so no password and a fixed email.
-  bool get _signedIn => ref.read(authUserIdProvider) != null;
   var _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    for (final c in [
-      _name,
-      _email,
-      _password,
-      _branch,
-      _why,
-      _experience,
-      _portfolio,
-    ]) {
+    for (final c in [_name, _email, _branch, _why, _experience, _portfolio]) {
       c.dispose();
     }
     super.dispose();
@@ -70,7 +60,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
           .read(authActionsProvider)
           .signInWithGoogle(simulatedEmail: simulated);
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -91,8 +81,6 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
           .read(authActionsProvider)
           .applyToJoin(
             name: _name.text,
-            email: _email.text,
-            password: _signedIn ? null : _password.text,
             domainId: _domainId!,
             year: _year,
             branch: _branch.text,
@@ -101,7 +89,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
             portfolio: _portfolio.text,
           );
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -119,8 +107,10 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
     if (signedIn && !_seeded) {
       _seeded = true;
       _email.text = googleEmail ?? '';
+      final googleName = ref.read(authRepositoryProvider).currentName;
+      if (_name.text.isEmpty && googleName != null) _name.text = googleName;
     }
-    if (!signedIn && !kDemoMode) {
+    if (!signedIn) {
       return AuthScaffold(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -205,29 +195,12 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                   const SizedBox(height: Gap.lg),
                   TextFormField(
                     controller: _email,
-                    readOnly: signedIn,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: InputDecoration(
+                    readOnly: true,
+                    decoration: const InputDecoration(
                       labelText: 'Campus email',
-                      hintText: '2405xxx@${org?.emailDomain ?? 'kiit.ac.in'}',
-                      prefixIcon: const Icon(Icons.alternate_email_rounded),
+                      prefixIcon: Icon(Icons.alternate_email_rounded),
                     ),
-                    validator: (v) => ref
-                        .read(authActionsProvider)
-                        .validateCampusEmail(v ?? ''),
                   ),
-                  if (!signedIn) ...[
-                    const SizedBox(height: Gap.lg),
-                    TextFormField(
-                      controller: _password,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Create a password',
-                        prefixIcon: Icon(Icons.lock_outline_rounded),
-                      ),
-                      validator: passwordProblem,
-                    ),
-                  ],
                   const SizedBox(height: Gap.xl),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,

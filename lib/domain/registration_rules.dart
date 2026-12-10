@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import '../data/models/models.dart';
 
 /// Why a visitor can't take a seat right now.
@@ -14,30 +12,20 @@ enum RegistrationBlock {
 }
 
 /// Seat rules for public events. Members RSVP and guests register; both draw
-/// from the same capacity.
-///
-/// Backend: enforce [blockFor] again inside the registration Cloud Function
-/// (in a transaction) so two people can't take the last seat.
+/// from the same capacity. The Firestore rules check the same things again
+/// when a registration is written.
 abstract final class RegistrationRules {
-  static int taken(SocietyEvent e, int guestCount) =>
-      e.rsvpIds.length + guestCount;
-
-  /// Null means unlimited.
-  static int? spotsLeft(SocietyEvent e, int guestCount) =>
-      e.capacity == null ? null : max(0, e.capacity! - taken(e, guestCount));
-
   static RegistrationBlock? blockFor(
-    SocietyEvent e, {
-    required int guestCount,
+    PublicEvent pe, {
     required bool alreadyRegistered,
     DateTime? now,
   }) {
+    final e = pe.event;
     if (e.cancelled) return RegistrationBlock.cancelled;
     if (e.isPast(now)) return RegistrationBlock.ended;
     if (!e.isPublic) return RegistrationBlock.closed;
     if (alreadyRegistered) return null;
-    final left = spotsLeft(e, guestCount);
-    if (left != null && left == 0) return RegistrationBlock.full;
+    if (pe.spotsLeft == 0) return RegistrationBlock.full;
     return null;
   }
 
@@ -81,23 +69,6 @@ abstract final class RegistrationRules {
       if (bad != null) return 'Teammate details: $bad';
       if (!seen.add(m.email.trim().toLowerCase())) {
         return '${m.email.trim()} is listed twice in your team.';
-      }
-    }
-    return null;
-  }
-
-  /// Anyone already on a different registration for the same event, so one
-  /// person can't hold two places.
-  static String? conflictFor(
-    Iterable<EventRegistration> others,
-    EventRegistration reg,
-  ) {
-    for (final o in others) {
-      if (o.id == reg.id) continue;
-      for (final e in reg.emails) {
-        if (o.includes(e)) {
-          return '$e is already registered for this event${o.isTeam ? ' with another team' : ''}.';
-        }
       }
     }
     return null;

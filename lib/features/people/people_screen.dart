@@ -11,7 +11,6 @@ import '../../core/widgets/page.dart';
 import '../../data/derived.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
-import '../../data/repositories/repository.dart';
 import '../../domain/actions/people_actions.dart';
 import '../../domain/default_roles.dart';
 
@@ -244,7 +243,6 @@ class _AddMemberFormState extends ConsumerState<_AddMemberForm> {
   final _email = TextEditingController();
   String _roleId = DefaultRoles.member;
   String? _domainId;
-  var _busy = false;
 
   @override
   void dispose() {
@@ -262,33 +260,21 @@ class _AddMemberFormState extends ConsumerState<_AddMemberForm> {
     if (needsDomain && _domainId == null) {
       return Toast.show(context, 'Pick a domain', error: true);
     }
-    setState(() => _busy = true);
-    try {
-      final dom = ref.read(domainMapProvider)[_domainId];
-      await ref
-          .read(peopleActionsProvider)
-          .inviteMember(
-            name: _name.text,
-            email: _email.text,
-            roleId: _roleId,
-            domainId: _domainId,
-            dept: roles[_roleId]?.scope == RoleScope.department
-                ? (_roleId == DefaultRoles.technicalHead
-                      ? Department.technical
-                      : Department.nonTechnical)
-                : dom?.department,
-          );
-      if (mounted) Navigator.pop(context, _email.text.trim().toLowerCase());
-    } catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        Toast.show(
-          context,
-          e is AuthFailure ? e.message : 'Could not add member',
-          error: true,
+    final dom = ref.read(domainMapProvider)[_domainId];
+    await ref
+        .read(peopleActionsProvider)
+        .inviteMember(
+          name: _name.text,
+          email: _email.text,
+          roleId: _roleId,
+          domainId: _domainId,
+          dept: roles[_roleId]?.scope == RoleScope.department
+              ? (_roleId == DefaultRoles.technicalHead
+                    ? Department.technical
+                    : Department.nonTechnical)
+              : dom?.department,
         );
-      }
-    }
+    if (mounted) Navigator.pop(context, _email.text.trim().toLowerCase());
   }
 
   @override
@@ -302,7 +288,6 @@ class _AddMemberFormState extends ConsumerState<_AddMemberForm> {
       title: 'Add a member',
       subtitle: 'They sign in with Google using this email and get this role.',
       submitLabel: 'Add',
-      busy: _busy,
       onSubmit: _submit,
       children: [
         TextFormField(

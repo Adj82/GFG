@@ -404,9 +404,13 @@ class _Overview extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: Text('Memories & Gallery', style: context.text.titleMedium),
+                child: Text(
+                  'Memories & Gallery',
+                  style: context.text.titleMedium,
+                ),
               ),
-              if (access.can(Permission.manageEvents) || event.organizerIds.contains(access.me.id))
+              if (access.can(Permission.manageEvents) ||
+                  event.organizerIds.contains(access.me.id))
                 TextButton.icon(
                   onPressed: () => _showAddPhotoSheet(context, ref, event),
                   icon: const Icon(Icons.add_a_photo_rounded, size: 18),
@@ -442,7 +446,10 @@ class _Overview extends ConsumerWidget {
                             fit: BoxFit.contain,
                             errorBuilder: (_, _, _) => Container(
                               padding: const EdgeInsets.all(Gap.xl),
-                              child: const Icon(Icons.broken_image_rounded, size: 48),
+                              child: const Icon(
+                                Icons.broken_image_rounded,
+                                size: 48,
+                              ),
                             ),
                           ),
                         ),
@@ -998,7 +1005,7 @@ Future<void> _showAddPhotoSheet(
     final updated = event.copyWith(
       galleryUrls: [...event.galleryUrls, controller.text.trim()],
     );
-    await ref.read(eventRepo).save(updated);
+    await ref.read(eventActionsProvider).update(updated);
     if (context.mounted) {
       Toast.show(context, 'Photo memory added!');
     }

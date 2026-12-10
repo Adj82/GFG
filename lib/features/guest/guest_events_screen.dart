@@ -13,7 +13,6 @@ import '../../core/widgets/page.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
 import '../../domain/actions/guest_actions.dart';
-import '../../domain/registration_rules.dart';
 import 'guest_shell.dart';
 import 'study_screen.dart';
 
@@ -27,7 +26,7 @@ class GuestEventsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final org = ref.watch(organizationProvider);
-    final all = ref.watch(publicEventsProvider);
+    final all = [for (final e in ref.watch(publicEventsProvider)) e.event];
     final showPast = ref.watch(_showPastProvider);
     final now = DateTime.now();
 
@@ -250,9 +249,8 @@ class GuestEventCard extends ConsumerWidget {
     final p = context.palette;
     final past = event.isPast();
     final live = event.isLive();
-    final regs = ref.watch(eventRegistrationsProvider(event.id)).length;
     final mine = ref.watch(myRegistrationProvider(event.id));
-    final left = RegistrationRules.spotsLeft(event, regs);
+    final left = ref.watch(publicEventProvider(event.id))?.spotsLeft;
     final domains = ref.watch(domainMapProvider);
 
     return Panel(
@@ -304,7 +302,7 @@ class GuestEventCard extends ConsumerWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(event.type.label, style: context.text.bodySmall),
-                    if (event.domainId != null) ...[
+                    if (domains[event.domainId] != null) ...[
                       Text('  ·  ', style: context.text.bodySmall),
                       Flexible(
                         child: Text(
