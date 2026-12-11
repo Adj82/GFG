@@ -49,6 +49,7 @@ class Member implements Entity {
     this.linkedin = '',
     this.history = const [],
     this.disabledAt,
+    this.leadOf = const [],
   });
 
   /// Same as the auth uid.
@@ -57,6 +58,15 @@ class Member implements Entity {
   final String name;
   final String email;
   final String roleId;
+
+  /// Domains this person also leads on top of their role, e.g. the Technical
+  /// Head who also leads App Development. Set by the President or VP.
+  final List<String> leadOf;
+
+  /// Leads [domain]: as its domain lead, or through [leadOf].
+  bool leads(String domain) =>
+      (roleId == 'domain_lead' && domainId == domain) ||
+      leadOf.contains(domain);
   final MemberStatus status;
   final DateTime joinedAt;
 
@@ -97,6 +107,7 @@ class Member implements Entity {
     String? linkedin,
     List<PastRole>? history,
     Object? disabledAt = unset,
+    List<String>? leadOf,
   }) => Member(
     id: id,
     name: name ?? this.name,
@@ -119,6 +130,7 @@ class Member implements Entity {
     disabledAt: identical(disabledAt, unset)
         ? this.disabledAt
         : disabledAt as DateTime?,
+    leadOf: leadOf ?? this.leadOf,
   );
 
   factory Member.fromJson(Json j) => Member(
@@ -139,6 +151,7 @@ class Member implements Entity {
     linkedin: j['linkedin'] as String? ?? '',
     history: readList(j['history'], PastRole.fromJson),
     disabledAt: readDateOrNull(j['disabledAt']),
+    leadOf: readStrings(j['leadOf']),
   );
 
   @override
@@ -158,6 +171,7 @@ class Member implements Entity {
     'skills': skills,
     'github': github,
     'linkedin': linkedin,
+    'leadOf': leadOf,
     'history': history.map((h) => h.toJson()).toList(),
     'disabledAt': writeDate(disabledAt),
   };

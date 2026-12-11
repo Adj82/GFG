@@ -86,6 +86,7 @@ class AuthActions extends ActionsBase {
           joinedAt: now,
           domainId: invite.domainId,
           department: invite.department,
+          leadOf: invite.leadOf,
         ),
       );
       await ref.read(inviteRepo).delete(invite.id);
@@ -315,6 +316,25 @@ class PeopleActions extends ActionsBase {
     await audit(
       'member.role_changed',
       '${access.me.name} changed ${m.name} from $from to $to',
+      targetId: m.id,
+    );
+  }
+
+  /// The domains [m] leads on top of their role (President/VP only).
+  Future<void> setLeadOf(Member m, List<String> domainIds) async {
+    if (!access.can(Permission.manageMembers)) {
+      throw StateError(
+        'Only the President or VP can change who leads a domain.',
+      );
+    }
+    await ref.read(memberRepo).save(m.copyWith(leadOf: domainIds));
+    final names = ref.read(domainMapProvider);
+    final list = [for (final id in domainIds) names[id]?.name ?? id].join(', ');
+    await audit(
+      'member.lead_of',
+      domainIds.isEmpty
+          ? '${access.me.name} removed ${m.name}’s extra domain leads'
+          : '${access.me.name} made ${m.name} lead of $list',
       targetId: m.id,
     );
   }

@@ -10,7 +10,6 @@ import '../../core/widgets/icons.dart';
 import '../../core/widgets/page.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
-import '../../domain/default_roles.dart';
 
 /// One row of the overview: what a domain did most recently.
 class DomainActivity {
@@ -41,10 +40,12 @@ final domainActivityProvider = Provider<List<DomainActivity>>((ref) {
 
   final rows = <DomainActivity>[];
   for (final d in domains) {
-    final mine = members.where((m) => m.domainId == d.id).toList();
+    final mine = members
+        .where((m) => m.domainId == d.id || m.leadOf.contains(d.id))
+        .toList();
     Member? lead;
     for (final m in mine) {
-      if (m.roleId == DefaultRoles.domainLead) lead = m;
+      if (m.leads(d.id)) lead = m;
     }
     final items = <(DateTime, String)>[
       for (final n in notes.where((n) => n.domainId == d.id))
@@ -214,10 +215,18 @@ class DomainDetailScreen extends ConsumerWidget {
     final domain = ref.watch(domainMapProvider)[domainId];
     if (a == null || domain == null) return const SizedBox.shrink();
     if (!a.can(Permission.viewAllDomains)) return const SizedBox.shrink();
-    final members = ref
-        .watch(membersProvider)
-        .where((m) => m.isActive && m.domainId == domainId)
-        .toList();
+    final members =
+        ref
+            .watch(membersProvider)
+            .where(
+              (m) =>
+                  m.isActive &&
+                  (m.domainId == domainId || m.leadOf.contains(domainId)),
+            )
+            .toList()
+          ..sort(
+            (x, y) => (y.leads(domainId) ? 1 : 0) - (x.leads(domainId) ? 1 : 0),
+          );
     final tasks = ref
         .watch(tasksProvider)
         .where((t) => t.domainId == domainId && !t.isDone)
@@ -256,9 +265,7 @@ class DomainDetailScreen extends ConsumerWidget {
                           leading: Avatar(m.name),
                           title: Text(m.name),
                           subtitle: Text(
-                            m.roleId == DefaultRoles.domainLead
-                                ? 'Domain lead'
-                                : 'Member',
+                            m.leads(domainId) ? 'Domain lead' : 'Member',
                           ),
                           onTap: () => context.push('/people/${m.id}'),
                         ),

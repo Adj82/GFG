@@ -324,8 +324,27 @@ class _ManageCard extends ConsumerWidget {
                 builder: (_) => _RoleForm(member: m),
               ),
             ),
-          if (a.can(Permission.manageMembers))
+          if (a.can(Permission.manageMembers)) ...[
             Divider(color: p.line, height: 1),
+            ListTile(
+              leading: const Icon(Icons.hub_outlined),
+              title: const Text('Also leads'),
+              subtitle: Text(
+                m.leadOf.isEmpty
+                    ? 'No extra domains'
+                    : [
+                        for (final id in m.leadOf)
+                          ref.watch(domainMapProvider)[id]?.name ?? id,
+                      ].join(', '),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => showFormSheet<void>(
+                context,
+                builder: (_) => _LeadOfForm(member: m),
+              ),
+            ),
+            Divider(color: p.line, height: 1),
+          ],
           if (a.canSuspend(m))
             ListTile(
               leading: Icon(
@@ -429,6 +448,53 @@ class _RoleFormState extends ConsumerState<_RoleForm> {
               DropdownMenuItem(value: d.id, child: Text(d.name)),
           ],
           onChanged: (v) => setState(() => _domainId = v),
+        ),
+      ],
+    );
+  }
+}
+
+class _LeadOfForm extends ConsumerStatefulWidget {
+  const _LeadOfForm({required this.member});
+
+  final Member member;
+
+  @override
+  ConsumerState<_LeadOfForm> createState() => _LeadOfFormState();
+}
+
+class _LeadOfFormState extends ConsumerState<_LeadOfForm> {
+  late final _picked = {...widget.member.leadOf};
+
+  @override
+  Widget build(BuildContext context) {
+    final domains = ref.watch(domainsProvider);
+    return FormSheet(
+      title: 'Also leads',
+      subtitle:
+          '${widget.member.name} keeps their role and is shown as lead of these domains.',
+      submitLabel: 'Save',
+      onSubmit: () async {
+        await ref.read(peopleActionsProvider).setLeadOf(widget.member, [
+          for (final d in domains)
+            if (_picked.contains(d.id)) d.id,
+        ]);
+        if (context.mounted) Navigator.pop(context);
+      },
+      children: [
+        Wrap(
+          spacing: Gap.sm,
+          runSpacing: Gap.sm,
+          children: [
+            for (final d in domains)
+              FilterChip(
+                label: Text(d.name),
+                selected: _picked.contains(d.id),
+                onSelected: (on) => setState(
+                  () => on ? _picked.add(d.id) : _picked.remove(d.id),
+                ),
+              ),
+          ],
         ),
       ],
     );

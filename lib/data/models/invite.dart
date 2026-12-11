@@ -16,6 +16,7 @@ class Invite implements Entity {
     this.domainId,
     this.department,
     this.createdBy = '',
+    this.leadOf = const [],
   });
 
   /// Lower-cased email address.
@@ -26,6 +27,9 @@ class Invite implements Entity {
   final String? domainId;
   final Department? department;
   final String createdBy;
+
+  /// Extra domains they will lead (see Member.leadOf).
+  final List<String> leadOf;
   final DateTime createdAt;
 
   factory Invite.fromJson(Json j) => Invite(
@@ -36,6 +40,7 @@ class Invite implements Entity {
     department: readEnumOrNull(Department.values, j['department']),
     createdBy: j['createdBy'] as String? ?? '',
     createdAt: readDate(j['createdAt']),
+    leadOf: readStrings(j['leadOf']),
   );
 
   @override
@@ -47,5 +52,6 @@ class Invite implements Entity {
     'department': department?.name,
     'createdBy': createdBy,
     'createdAt': writeDate(createdAt),
+    'leadOf': leadOf,
   };
 }

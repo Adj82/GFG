@@ -108,12 +108,14 @@ service cloud.firestore {
           request.resource.data.email == email() && (
             // Self sign-up: a pending applicant, never a role.
             (request.resource.data.status == 'pending' &&
-             request.resource.data.roleId == 'member') ||
+             request.resource.data.roleId == 'member' &&
+             request.resource.data.get('leadOf', []).size() == 0) ||
             // Claiming an invite: exactly the role the President/VP set.
             (exists(path('invites', email())) &&
              request.resource.data.status == 'active' &&
              request.resource.data.roleId == get(path('invites', email())).data.roleId &&
-             request.resource.data.get('domainId', null) == get(path('invites', email())).data.get('domainId', null))
+             request.resource.data.get('domainId', null) == get(path('invites', email())).data.get('domainId', null) &&
+             request.resource.data.get('leadOf', []) == get(path('invites', email())).data.get('leadOf', []))
           );
         allow update: if
           // Your own profile fields (also allowed while pending).
@@ -132,6 +134,8 @@ service cloud.firestore {
           // Role changes and term handover.
           || (can('manageMembers') && request.auth.uid != uid &&
               onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt']))
+          // Extra domains someone leads (display only; grants nothing).
+          || (can('manageMembers') && onlyChanges(['leadOf']))
           || (can('manageTerm') &&
               onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt']));
         allow delete: if false;               // history is never deleted

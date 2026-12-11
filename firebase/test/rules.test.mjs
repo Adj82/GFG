@@ -162,6 +162,13 @@ describe('joining', () => {
     await assertSucceeds(getDocs(col(core, 'applications')));
     await assertSucceeds(updateDoc(ref(core, 'members/appApplicant'), { status: 'active' }));
   });
+  test('only the President/VP set who else leads a domain', async () => {
+    await assertFails(setDoc(ref(as('faker'), 'members/faker'),
+      { ...member('faker', { roleId: 'member', domainId: 'web', status: 'pending' }), leadOf: ['web'] }));
+    await assertFails(updateDoc(ref(as('techHead'), 'members/techHead'), { leadOf: ['app'] }));
+    await assertSucceeds(updateDoc(ref(as('president'), 'members/techHead'), { leadOf: ['app'] }));
+    await assertSucceeds(updateDoc(ref(as('president'), 'members/president'), { leadOf: ['cloud'] }));
+  });
   test('nobody can promote themselves', async () => {
     await assertFails(updateDoc(ref(as('webMember'), 'members/webMember'), { roleId: 'president' }));
     await assertSucceeds(updateDoc(ref(as('webMember'), 'members/webMember'), { bio: 'Hi' }));

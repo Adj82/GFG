@@ -125,22 +125,27 @@ async function inviteList() {
     const department = role.scope === 'department'
       ? (inv.roleId === 'technical_head' ? 'technical' : 'nonTechnical')
       : (domainId ? setup.domains.find((d) => d.id === domainId).department : null);
+    const leadOf = (inv.leadOf ?? []).filter((id) => {
+      if (domainIds.has(id)) return true;
+      log(`${email}: unknown domain "${id}" in leadOf, skipped`);
+      return false;
+    });
     const member = members.find((m) => (m.get('email') || '').toLowerCase() === email);
     if (member) {
       // Already signed in (perhaps landing as an applicant): give the role now.
-      await member.ref.update({ roleId: inv.roleId, status: 'active', domainId, department });
+      await member.ref.update({ roleId: inv.roleId, status: 'active', domainId, department, leadOf });
       await org.collection('invites').doc(email).delete();
       // Close the join request they may have left on the way.
       const app = org.collection('applications').doc(member.id);
       if ((await app.get()).exists) await app.update({ stage: 'selected' });
-      log(`${email}: existing account set to ${inv.roleId}`);
+      log(`${email}: existing account set to ${inv.roleId}${leadOf.length ? ` + leads ${leadOf.join(', ')}` : ''}`);
       continue;
     }
     await org.collection('invites').doc(email).set({
       id: email, name: inv.name || '', roleId: inv.roleId, domainId, department,
-      createdBy: 'bootstrap', createdAt: new Date().toISOString(),
+      createdBy: 'bootstrap', createdAt: new Date().toISOString(), leadOf,
     });
-    log(`${email}: invited as ${inv.roleId}`);
+    log(`${email}: invited as ${inv.roleId}${leadOf.length ? ` + leads ${leadOf.join(', ')}` : ''}`);
   }
 }
 
@@ -182,7 +187,8 @@ async function check() {
     const waiting = inv.docs.find((x) => x.id === email);
     const member = mem.docs.find((x) => (x.get('email') || '').toLowerCase() === email);
     console.log(`   ${email.padEnd(24)} ${member
-      ? `account ready as ${member.get('roleId')} (${member.get('status')})`
+      ? `account ready as ${member.get('roleId')} (${member.get('status')})` +
+        ((member.get('leadOf') || []).length ? `, leads ${member.get('leadOf').join(', ')}` : '')
       : waiting ? `will become ${waiting.get('roleId')} on first sign-in` : 'MISSING'}`);
   }
 }
