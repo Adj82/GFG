@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app/env.dart';
 import '../domain/access.dart';
+import '../domain/chapter_setup.dart';
 import 'firebase/firebase_auth_repository.dart';
 import 'firebase/firestore_repository.dart';
 import 'local/local_repository.dart';
@@ -126,10 +127,18 @@ final organizationsProvider = _live<Organization>(
   orgRepo,
   (ref, r) => _signedIn(ref) ? r.watchAll() : null,
 );
-final domainsProvider = _live<Domain>(
+final _liveDomains = _live<Domain>(
   domainRepo,
   (ref, r) => _signedIn(ref) ? r.watchAll() : null,
 );
+
+/// The chapter's domains. Falls back to the built-in list (same ids as
+/// firebase/bootstrap.mjs writes) while Firestore has none, so the join form
+/// always offers them.
+final domainsProvider = Provider<List<Domain>>((ref) {
+  final live = ref.watch(_liveDomains);
+  return live.isEmpty && kUseFirebase ? ChapterSetup.domains : live;
+});
 final rolesProvider = _live<Role>(
   roleRepo,
   (ref, r) => _signedIn(ref) ? r.watchAll() : null,

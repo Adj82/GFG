@@ -98,10 +98,14 @@ class _BrandSlab extends ConsumerWidget {
         children: [
           Row(
             children: [
-              if (context.canPop()) ...[
+              // After a refused sign-in the history is gone, so "back" goes
+              // to the public home instead of disappearing.
+              if (context.canPop() ||
+                  GoRouterState.of(context).matchedLocation != '/welcome') ...[
                 IconButton(
                   tooltip: 'Back',
-                  onPressed: () => context.pop(),
+                  onPressed: () =>
+                      context.canPop() ? context.pop() : context.go('/welcome'),
                   icon: Icon(Icons.arrow_back_rounded, color: p.onForest),
                   style: IconButton.styleFrom(
                     backgroundColor: p.onForest.withValues(alpha: 0.1),

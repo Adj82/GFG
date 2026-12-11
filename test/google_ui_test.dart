@@ -80,4 +80,37 @@ void main() {
     expect(find.text('Create a password'), findsNothing); // no password
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'a first-timer picks a domain from the list and sends the request',
+    (tester) async {
+      await boot(tester);
+      await google(tester, '2599998@kiit.ac.in');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Full name'),
+        'Riya Das',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Branch'),
+        'CSE',
+      );
+      final picker = find.byType(DropdownButtonFormField<String>);
+      await tester.ensureVisible(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      expect(find.text('TECHNICAL'), findsWidgets);
+      await tester.tap(find.text('Web Development').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Why do you want to join?'),
+        'I build websites and want to learn with others.',
+      );
+      await tester.ensureVisible(find.text('Send request'));
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('core team'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

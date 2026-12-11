@@ -179,7 +179,7 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                   Text(
                     org?.recruitmentNote.isNotEmpty == true
                         ? org!.recruitmentNote
-                        : 'A lead from your domain will review your request.',
+                        : 'Your domain lead and the core team will review your request.',
                     style: context.text.bodyMedium?.copyWith(color: p.inkMuted),
                   ),
                   const SizedBox(height: Gap.xl),
@@ -234,47 +234,48 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
                     ],
                   ),
                   const SizedBox(height: Gap.xl),
-                  FieldLabel(
-                    'Which domain do you want to join?',
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final dept in Department.values) ...[
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              top: Gap.sm,
-                              bottom: Gap.sm,
-                            ),
-                            child: Text(
-                              dept.label,
-                              style: context.text.labelMedium?.copyWith(
-                                color: p.inkFaint,
-                              ),
-                            ),
-                          ),
-                          Wrap(
-                            spacing: Gap.sm,
-                            runSpacing: Gap.sm,
-                            children: [
-                              for (final d in domains.where(
-                                (d) => d.department == dept,
-                              ))
-                                ChoiceChip(
-                                  avatar: Icon(
-                                    AppIcons.domain(d.icon),
-                                    size: 16,
-                                  ),
-                                  label: Text(d.name),
-                                  selected: _domainId == d.id,
-                                  showCheckmark: false,
-                                  onSelected: (_) =>
-                                      setState(() => _domainId = d.id),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
+                  DropdownButtonFormField<String>(
+                    initialValue: _domainId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Which domain do you want to join?',
+                      prefixIcon: Icon(Icons.hub_outlined),
                     ),
+                    items: [
+                      for (final dept in Department.values) ...[
+                        DropdownMenuItem<String>(
+                          enabled: false,
+                          child: Text(
+                            dept.label.toUpperCase(),
+                            style: context.text.labelSmall?.copyWith(
+                              color: p.inkFaint,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                        ),
+                        for (final d in domains.where(
+                          (d) => d.department == dept,
+                        ))
+                          DropdownMenuItem<String>(
+                            value: d.id,
+                            child: Row(
+                              children: [
+                                Icon(AppIcons.domain(d.icon), size: 18),
+                                const SizedBox(width: Gap.sm),
+                                Flexible(
+                                  child: Text(
+                                    d.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ],
+                    onChanged: (v) => setState(() => _domainId = v),
+                    validator: (v) =>
+                        v == null ? 'Pick the domain you want to join.' : null,
                   ),
                   const SizedBox(height: Gap.xl),
                   TextFormField(
