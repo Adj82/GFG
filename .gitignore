@@ -53,3 +53,6 @@ app.*.map.json
 
 # Firebase emulator logs
 *-debug.log
+
+# Firebase admin key for firebase/bootstrap.mjs — never commit
+firebase/service-account.json

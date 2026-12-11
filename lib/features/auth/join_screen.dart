@@ -136,6 +136,30 @@ class _JoinScreenState extends ConsumerState<JoinScreen> {
       );
     }
 
+    final setupProblem = ref.watch(setupProblemProvider).value;
+    if (setupProblem != null) {
+      return AuthScaffold(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            EmptyState(
+              icon: Icons.build_circle_outlined,
+              title: 'Almost there',
+              message: setupProblem,
+              compact: true,
+            ),
+            OutlinedButton(
+              onPressed: () async {
+                await ref.read(authActionsProvider).signOut();
+                if (context.mounted) context.go('/login');
+              },
+              child: const Text('Sign out'),
+            ),
+          ],
+        ),
+      );
+    }
+
     return AuthScaffold(
       child: closed
           ? Column(

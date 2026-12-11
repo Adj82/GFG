@@ -287,6 +287,24 @@ final sessionLoadingProvider = Provider<bool>((ref) {
       ref.watch(rolesProvider).isEmpty;
 });
 
+/// Whether the chapter's Firestore data (roles) is there and readable for the
+/// signed-in account. Null while checking; a message when something is wrong.
+final setupProblemProvider = FutureProvider<String?>((ref) async {
+  if (!kUseFirebase || ref.watch(authUserIdProvider) == null) return null;
+  try {
+    final roles = await ref.read(roleRepo).fetchAll();
+    if (roles.isEmpty) {
+      return 'The chapter isn’t set up in Firebase yet, so roles and invites '
+          'don’t exist. Whoever runs the app needs to run '
+          'firebase/bootstrap.mjs once (see BACKEND.md).';
+    }
+    return null;
+  } catch (e) {
+    return 'This account can’t read the chapter data ($e). Check that the '
+        'latest firestore.rules are deployed.';
+  }
+});
+
 /// True while a first sign-in turns an invite into a member record.
 final claimingInviteProvider = NotifierProvider<_Flag, bool>(_Flag.new);
 

@@ -2,7 +2,7 @@
 // time; it never deletes members, events or money records.
 //
 //   cd firebase && npm install
-//   gcloud auth application-default login      (or GOOGLE_APPLICATION_CREDENTIALS)
+//   (save the service-account key as firebase/service-account.json, see BACKEND.md)
 //   node bootstrap.mjs
 //
 // It writes the organisation, the 15 domains and the 8 roles exactly as the
@@ -11,18 +11,23 @@
 // It also repairs data from the earlier setup script: old domain ids
 // (tech-web, ...), role documents the app doesn't know, invites stored under
 // the wrong key, and missing visitor copies of public events.
-import { readFileSync } from 'node:fs';
-import { initializeApp, applicationDefault } from 'firebase-admin/app';
+import { existsSync, readFileSync } from 'node:fs';
+import { initializeApp, applicationDefault, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'gfgos-768a7';
 const setup = JSON.parse(readFileSync(new URL('./bootstrap.json', import.meta.url)));
 const { invites } = JSON.parse(readFileSync(new URL('./invites.json', import.meta.url)));
 
+const keyFile = new URL('./service-account.json', import.meta.url);
+const usingKey = existsSync(keyFile);
 initializeApp(
   process.env.FIRESTORE_EMULATOR_HOST
     ? { projectId: PROJECT }
-    : { credential: applicationDefault(), projectId: PROJECT },
+    : {
+      credential: usingKey ? cert(JSON.parse(readFileSync(keyFile))) : applicationDefault(),
+      projectId: PROJECT,
+    },
 );
 const db = getFirestore();
 const org = db.collection('orgs').doc(setup.orgId);
@@ -166,10 +171,37 @@ async function publicEvents() {
   log(`visitor copies: ${n} event(s) synced`);
 }
 
-console.log(`SocietyOS setup → project ${PROJECT}, orgs/${setup.orgId}`);
-await organisation();
-await domains();
-await roles();
-await inviteList();
-await publicEvents();
-console.log('Done.');
+// Reads back what the app will look for, so a failed setup can't go unnoticed.
+async function check() {
+  const [d, r, inv, mem] = await Promise.all(
+    ['domains', 'roles', 'invites', 'members'].map((c) => org.collection(c).get()),
+  );
+  console.log(`\nCheck: ${d.size} domains, ${r.size} roles in Firestore.`);
+  for (const i of invites) {
+    const email = i.email.trim().toLowerCase();
+    const waiting = inv.docs.find((x) => x.id === email);
+    const member = mem.docs.find((x) => (x.get('email') || '').toLowerCase() === email);
+    console.log(`   ${email.padEnd(24)} ${member
+      ? `account ready as ${member.get('roleId')} (${member.get('status')})`
+      : waiting ? `will become ${waiting.get('roleId')} on first sign-in` : 'MISSING'}`);
+  }
+}
+
+console.log(`SocietyOS setup → project ${PROJECT}, orgs/${setup.orgId}` +
+  (process.env.FIRESTORE_EMULATOR_HOST ? ' (emulator)' : usingKey ? ' (service-account.json)' : ' (gcloud login)'));
+try {
+  await organisation();
+  await domains();
+  await roles();
+  await inviteList();
+  await publicEvents();
+  await check();
+  console.log('\nDone. Now sign in to the app.');
+} catch (e) {
+  console.error('\nSetup failed:', e.message);
+  if (/credential|authenticat|permission|PERMISSION_DENIED|UNAUTHENTICATED/i.test(String(e))) {
+    console.error('Fix: Firebase console → Project settings → Service accounts → Generate new private key.' +
+      '\nSave the file as firebase/service-account.json, then run node bootstrap.mjs again.');
+  }
+  process.exit(1);
+}

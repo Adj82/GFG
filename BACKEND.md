@@ -15,12 +15,14 @@ Functions and no Cloud Storage, so the free Spark plan is enough.
 2. **Deploy the rules**, from the project folder:
    `npx firebase-tools deploy --only firestore:rules --project gfgos-768a7`
 3. **Set up the data.** Edit `firebase/invites.json` (who gets which role on first sign-in), then:
+   Firebase console → Project settings → Service accounts → **Generate new private key**.
+   Save the downloaded file as `firebase/service-account.json` (git ignores it; never commit it).
    ```bash
    cd firebase
    npm install
-   gcloud auth application-default login     # or set GOOGLE_APPLICATION_CREDENTIALS
    node bootstrap.mjs
    ```
+   It ends with a check that lists each invited email and what it will become.
    It writes the organisation, the 15 domains and the 8 roles exactly as the app defines them,
    invites the people in `invites.json`, and **repairs data from the earlier setup script**:
    old domain ids (`tech-web` → `web`, and references to them), roles the app doesn't know,
