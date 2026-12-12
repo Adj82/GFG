@@ -77,6 +77,15 @@ abstract interface class Repository<T extends Entity> {
 
   Future<void> saveAll(Iterable<T> items);
 
+  /// Changes only the given fields of one record. Prefer this to [save] for
+  /// edits the security rules limit to certain fields: a full save also
+  /// writes every field the stored record doesn't have yet (for example one
+  /// created by an older version of the app), which the rules refuse.
+  Future<void> patch(String id, Map<String, Object?> fields);
+
+  /// [patch] for many records at once.
+  Future<void> patchAll(Map<String, Map<String, Object?>> fieldsById);
+
   /// Adds [value] to the list in [field] without rewriting the record, so two
   /// people doing it at once never undo each other (and the write is exactly
   /// "one more entry", which is what the security rules allow).

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gfghub/data/local/local_store.dart';
 import 'package:gfghub/data/models/models.dart';
+import 'package:gfghub/data/derived.dart';
 import 'package:gfghub/data/providers.dart';
 import 'package:gfghub/data/repositories/repository.dart';
 import 'package:gfghub/data/seed/seed.dart';
@@ -204,6 +205,49 @@ void main() {
       isEmpty,
     );
   });
+
+  test(
+    'a request stuck half-accepted shows again and can be finished',
+    () async {
+      final c = await _boot();
+      await c
+          .read(authActionsProvider)
+          .signInWithGoogle(simulatedEmail: '2599998@kiit.ac.in');
+      await c
+          .read(authActionsProvider)
+          .applyToJoin(
+            name: 'Stuck Person',
+            domainId: 'web',
+            year: 2,
+            branch: 'CSE',
+            why: 'Keen',
+          );
+      final id = c.read(currentMemberProvider)!.id;
+      // The old failure: the request was marked selected, the account wasn't.
+      await c
+          .read(applicationRepo)
+          .save(
+            (await c.read(applicationRepo).fetch(id))!.copyWith(
+              stage: ApplicationStage.selected,
+            ),
+          );
+      await _as(c, '2105101'); // president
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final open = c.read(pendingRequestsProvider);
+      expect(open.map((x) => x.memberId), contains(id));
+      await c
+          .read(peopleActionsProvider)
+          .accept(open.firstWhere((x) => x.memberId == id));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final m = c.read(membersProvider).firstWhere((x) => x.id == id);
+      expect(m.status, MemberStatus.active);
+      expect(m.domainId, 'web');
+      expect(
+        c.read(pendingRequestsProvider).map((x) => x.memberId),
+        isNot(contains(id)),
+      );
+    },
+  );
 
   test(
     'RSVP: guests share the seats, answering twice changes nothing',

@@ -221,6 +221,43 @@ class HomeScreen extends ConsumerWidget {
           ),
         ],
 
+        // ── Your domains ─────────────────────────────────────────────────
+        if (a.me.ownDomains.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: SectionHeader(
+              a.me.ownDomains.length == 1 ? 'Your domain' : 'Your domains',
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: ContentWidth(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.page),
+                child: Wrap(
+                  spacing: Gap.sm,
+                  runSpacing: Gap.sm,
+                  children: [
+                    for (final id in a.me.ownDomains)
+                      if (domains[id] case final d?)
+                        ActionChip(
+                          avatar: Icon(
+                            a.me.leads(id)
+                                ? Icons.verified_rounded
+                                : Icons.hub_outlined,
+                            size: 18,
+                            color: p.greenStrong,
+                          ),
+                          label: Text(
+                            a.me.leads(id) ? '${d.name} · you lead' : d.name,
+                          ),
+                          onPressed: () => context.push('/domains/$id'),
+                        ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+
         // ── Next events ──────────────────────────────────────────────────
         SliverToBoxAdapter(
           child: SectionHeader(
@@ -287,37 +324,31 @@ class HomeScreen extends ConsumerWidget {
           ),
         ),
 
-        // ── Announcements ────────────────────────────────────────────────
-        SliverToBoxAdapter(
-          child: SectionHeader(
-            'Announcements',
-            action: 'See all',
-            onAction: () => context.push('/announcements'),
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: ContentWidth(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Gap.page),
-              child: announcements.isEmpty
-                  ? const Panel(
-                      child: EmptyState(
-                        icon: Icons.campaign_rounded,
-                        title: 'No announcements yet',
-                        compact: true,
-                      ),
-                    )
-                  : Column(
-                      children: [
-                        for (final n in announcements.take(3)) ...[
-                          _AnnouncementTile(a: n, myId: a.me.id),
-                          const SizedBox(height: Gap.sm),
-                        ],
-                      ],
-                    ),
+        // ── Announcements (a preview; the tab has them all) ─────────────
+        if (announcements.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: SectionHeader(
+              'Announcements',
+              action: 'See all',
+              onAction: () => context.go('/announcements'),
             ),
           ),
-        ),
+          SliverToBoxAdapter(
+            child: ContentWidth(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Gap.page),
+                child: Column(
+                  children: [
+                    for (final n in announcements.take(3)) ...[
+                      _AnnouncementTile(a: n, myId: a.me.id),
+                      const SizedBox(height: Gap.sm),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -556,7 +587,7 @@ class _AnnouncementTile extends ConsumerWidget {
     final members = ref.watch(memberMapProvider);
     final unread = !a.readBy.contains(myId);
     return Panel(
-      onTap: () => context.push('/announcements'),
+      onTap: () => context.go('/announcements'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

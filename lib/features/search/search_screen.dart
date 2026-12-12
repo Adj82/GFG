@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
+import '../../core/utils/nav.dart';
 import '../../core/widgets/basics.dart';
 import '../../core/widgets/page.dart';
 import '../../data/derived.dart';
@@ -109,7 +109,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           subtitle: sub.isEmpty
               ? null
               : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
-          onTap: () => context.push(route),
+          onTap: () => openRoute(context, route),
         );
 
     return AppPage(

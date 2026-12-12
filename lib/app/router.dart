@@ -186,6 +186,29 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
+                path: '/announcements',
+                builder: (_, _) => const AnnouncementsScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/meetings',
+                builder: (_, _) => const MeetingsScreen(),
+                routes: [
+                  detail(
+                    ':id',
+                    (s) =>
+                        MeetingDetailScreen(meetingId: s.pathParameters['id']!),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
                 path: '/funds',
                 builder: (_, _) => const FundsScreen(),
                 routes: [
@@ -208,17 +231,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       detail('/inbox', (_) => const InboxScreen()),
       detail('/search', (_) => const SearchScreen()),
-      detail('/announcements', (_) => const AnnouncementsScreen()),
-      detail(
-        '/meetings',
-        (_) => const MeetingsScreen(),
-        routes: [
-          detail(
-            ':id',
-            (s) => MeetingDetailScreen(meetingId: s.pathParameters['id']!),
-          ),
-        ],
-      ),
       detail(
         '/domains',
         (_) => const DomainsScreen(),

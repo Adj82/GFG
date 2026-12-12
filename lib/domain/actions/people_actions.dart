@@ -149,8 +149,17 @@ class AuthActions extends ActionsBase {
     // requests on their home screen and under People → Requests.
   }
 
-  Future<void> updateProfile(Member updated) =>
-      ref.read(memberRepo).save(updated);
+  /// Only the profile fields change, which is all the rules allow.
+  Future<void> updateProfile(Member u) => ref.read(memberRepo).patch(u.id, {
+    'name': u.name,
+    'phone': u.phone,
+    'year': u.year,
+    'branch': u.branch,
+    'github': u.github,
+    'linkedin': u.linkedin,
+    'bio': u.bio,
+    'skills': u.skills,
+  });
 }
 
 class PeopleActions extends ActionsBase {
@@ -191,6 +200,11 @@ class PeopleActions extends ActionsBase {
   Future<void> accept(Application a) async {
     final member = ref.read(memberMapProvider)[a.memberId];
     if (member == null) return;
+    // The member first: if this fails the request stays open to try again.
+    await ref.read(memberRepo).patch(member.id, {
+      'status': MemberStatus.active.name,
+      'domainId': a.domainId,
+    });
     await ref
         .read(applicationRepo)
         .save(
@@ -199,11 +213,6 @@ class PeopleActions extends ActionsBase {
             decidedBy: myId,
             decidedAt: now,
           ),
-        );
-    await ref
-        .read(memberRepo)
-        .save(
-          member.copyWith(status: MemberStatus.active, domainId: a.domainId),
         );
     final domain = ref.read(domainMapProvider)[a.domainId]?.name ?? '';
     await notify(
@@ -229,6 +238,11 @@ class PeopleActions extends ActionsBase {
 
   Future<void> decline(Application a, {String note = ''}) async {
     final member = ref.read(memberMapProvider)[a.memberId];
+    if (member != null) {
+      await ref.read(memberRepo).patch(member.id, {
+        'status': MemberStatus.rejected.name,
+      });
+    }
     await ref
         .read(applicationRepo)
         .save(
@@ -245,9 +259,6 @@ class PeopleActions extends ActionsBase {
           ),
         );
     if (member != null) {
-      await ref
-          .read(memberRepo)
-          .save(member.copyWith(status: MemberStatus.rejected));
       await audit(
         'member.declined',
         '${access.me.name} declined ${member.name}',
@@ -298,9 +309,11 @@ class PeopleActions extends ActionsBase {
     final roles = ref.read(roleMapProvider);
     final from = roles[m.roleId]?.name ?? m.roleId;
     final to = roles[roleId]?.name ?? roleId;
-    await ref
-        .read(memberRepo)
-        .save(m.copyWith(roleId: roleId, domainId: domainId, department: dept));
+    await ref.read(memberRepo).patch(m.id, {
+      'roleId': roleId,
+      'domainId': domainId,
+      'department': dept?.name,
+    });
     await notify(
       [m.id],
       kind: NoticeKind.people,
@@ -322,7 +335,7 @@ class PeopleActions extends ActionsBase {
         'Only the President or VP can change who leads a domain.',
       );
     }
-    await ref.read(memberRepo).save(m.copyWith(leadOf: domainIds));
+    await ref.read(memberRepo).patch(m.id, {'leadOf': domainIds});
     final names = ref.read(domainMapProvider);
     final list = [for (final id in domainIds) names[id]?.name ?? id].join(', ');
     await audit(
@@ -339,14 +352,10 @@ class PeopleActions extends ActionsBase {
     if (!access.canSuspend(m)) {
       throw StateError('You can’t suspend ${m.name}.');
     }
-    await ref
-        .read(memberRepo)
-        .save(
-          m.copyWith(
-            status: disabled ? MemberStatus.disabled : MemberStatus.active,
-            disabledAt: disabled ? now : null,
-          ),
-        );
+    await ref.read(memberRepo).patch(m.id, {
+      'status': (disabled ? MemberStatus.disabled : MemberStatus.active).name,
+      'disabledAt': disabled ? writeDate(now) : null,
+    });
     await audit(
       disabled ? 'member.suspended' : 'member.restored',
       '${access.me.name} ${disabled ? 'suspended' : 'restored'} ${m.name}',
@@ -448,7 +457,18 @@ class TermActions extends ActionsBase {
       ).copyWith(status: MemberStatus.disabled, disabledAt: now);
     }
 
-    await ref.read(memberRepo).saveAll(updated.values);
+    await ref.read(memberRepo).patchAll({
+      for (final m in updated.values)
+        m.id: {
+          'roleId': m.roleId,
+          'domainId': m.domainId,
+          'department': m.department?.name,
+          'history': [for (final h in m.history) h.toJson()],
+          'status': m.status.name,
+          'disabledAt': writeDate(m.disabledAt),
+          'leadOf': m.leadOf,
+        },
+    });
     await ref
         .read(orgRepo)
         .save(org.copyWith(currentTerm: newTerm, termStartedAt: now));

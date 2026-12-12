@@ -76,15 +76,11 @@ class TaskActions extends ActionsBase {
 
   Future<void> move(SocietyTask t, TaskStatus status) async {
     if (t.status == status) return;
-    await ref
-        .read(taskRepo)
-        .save(
-          t.copyWith(
-            status: status,
-            completedAt: status == TaskStatus.done ? now : null,
-            updatedAt: now,
-          ),
-        );
+    await ref.read(taskRepo).patch(t.id, {
+      'status': status.name,
+      'completedAt': status == TaskStatus.done ? writeDate(now) : null,
+      'updatedAt': writeDate(now),
+    });
     if (status == TaskStatus.review || status == TaskStatus.done) {
       await notify(
         [t.createdBy],
@@ -98,29 +94,22 @@ class TaskActions extends ActionsBase {
     }
   }
 
-  Future<void> toggleChecklist(SocietyTask t, String itemId) => ref
-      .read(taskRepo)
-      .save(
-        t.copyWith(
-          checklist: [
-            for (final c in t.checklist)
-              c.id == itemId ? c.copyWith(done: !c.done) : c,
-          ],
-          updatedAt: now,
-        ),
-      );
+  Future<void> toggleChecklist(SocietyTask t, String itemId) =>
+      _setChecklist(t, [
+        for (final c in t.checklist)
+          c.id == itemId ? c.copyWith(done: !c.done) : c,
+      ]);
 
-  Future<void> addChecklistItem(SocietyTask t, String text) => ref
-      .read(taskRepo)
-      .save(
-        t.copyWith(
-          checklist: [
-            ...t.checklist,
-            ChecklistItem(id: newId(), text: text.trim()),
-          ],
-          updatedAt: now,
-        ),
-      );
+  Future<void> addChecklistItem(SocietyTask t, String text) => _setChecklist(
+    t,
+    [...t.checklist, ChecklistItem(id: newId(), text: text.trim())],
+  );
+
+  Future<void> _setChecklist(SocietyTask t, List<ChecklistItem> items) =>
+      ref.read(taskRepo).patch(t.id, {
+        'checklist': [for (final c in items) c.toJson()],
+        'updatedAt': writeDate(now),
+      });
 
   Future<void> delete(SocietyTask t) => ref.read(taskRepo).delete(t.id);
 }
@@ -538,13 +527,15 @@ class NoticeActions extends ActionsBase {
 
   Future<void> markRead(Notice n) async {
     if (n.read) return;
-    await ref.read(noticeRepo).save(n.copyWith(read: true));
+    await ref.read(noticeRepo).patch(n.id, {'read': true});
   }
 
   Future<void> markAllRead() async {
     final mine = ref
         .read(noticesProvider)
         .where((n) => n.recipientId == myId && !n.read);
-    await ref.read(noticeRepo).saveAll(mine.map((n) => n.copyWith(read: true)));
+    await ref.read(noticeRepo).patchAll({
+      for (final n in mine) n.id: {'read': true},
+    });
   }
 }

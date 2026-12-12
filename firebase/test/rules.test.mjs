@@ -163,6 +163,13 @@ describe('joining', () => {
     await assertSucceeds(getDocs(col(core, 'applications')));
     await assertSucceeds(updateDoc(ref(core, 'members/appApplicant'), { status: 'active' }));
   });
+  test('edits write only the fields they change, so older records still work', async () => {
+    // Records made before a field existed (here leadOf) lack it. A full
+    // rewrite would add it and be refused; the app patches instead.
+    const full = { ...member('applicant', people.applicant), status: 'active', leadOf: [] };
+    await assertFails(setDoc(ref(as('webLead'), 'members/applicant'), full));
+    await assertSucceeds(updateDoc(ref(as('webLead'), 'members/applicant'), { status: 'active', domainId: 'web' }));
+  });
   test('only the President/VP set who else leads a domain', async () => {
     await assertFails(setDoc(ref(as('faker'), 'members/faker'),
       { ...member('faker', { roleId: 'member', domainId: 'web', status: 'pending' }), leadOf: ['web'] }));

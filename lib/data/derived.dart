@@ -83,7 +83,9 @@ final visibleTasksProvider = Provider<List<SocietyTask>>((ref) {
   }).toList();
 });
 
-/// Join requests this person can review.
+/// Join requests this person can review: everyone whose account is still
+/// pending. The account, not the request's stage, is what counts, so a
+/// request whose acceptance didn't fully go through shows up again.
 final pendingRequestsProvider = Provider<List<Application>>((ref) {
   final a = ref.watch(accessProvider);
   if (a == null || !a.can(Permission.approveMembers)) return const [];
@@ -92,7 +94,6 @@ final pendingRequestsProvider = Provider<List<Application>>((ref) {
       .watch(applicationsProvider)
       .where(
         (x) =>
-            x.stage.isOpen &&
             members[x.memberId]?.status == MemberStatus.pending &&
             a.canReview(x.domainId),
       )

@@ -76,6 +76,22 @@ class FirestoreRepository<T extends Entity> implements Repository<T> {
   }
 
   @override
+  Future<void> patch(String id, Map<String, Object?> fields) =>
+      _col.doc(id).update(fields);
+
+  @override
+  Future<void> patchAll(Map<String, Map<String, Object?>> fieldsById) async {
+    final entries = fieldsById.entries.toList();
+    for (var i = 0; i < entries.length; i += 450) {
+      final batch = _col.firestore.batch();
+      for (final e in entries.skip(i).take(450)) {
+        batch.update(_col.doc(e.key), e.value);
+      }
+      await batch.commit();
+    }
+  }
+
+  @override
   Future<void> addToList(String id, String field, String value) =>
       _col.doc(id).update({
         field: FieldValue.arrayUnion([value]),

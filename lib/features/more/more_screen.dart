@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/shell.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
+import '../../core/utils/nav.dart';
 import '../../core/widgets/basics.dart';
 import '../../core/widgets/page.dart';
 import '../../data/derived.dart';
@@ -21,6 +22,7 @@ class MoreScreen extends ConsumerWidget {
     final p = context.palette;
     final role = ref.watch(roleMapProvider)[a.me.roleId];
     final requests = ref.watch(pendingRequestsProvider).length;
+    final wide = MediaQuery.sizeOf(context).width >= kRailBreakpoint;
 
     final workspace = <_Item>[
       if (a.can(Permission.viewAllDomains))
@@ -29,19 +31,31 @@ class MoreScreen extends ConsumerWidget {
           'All domains',
           'Every domain at a glance',
           '/domains',
+        )
+      else
+        for (final id in a.me.ownDomains)
+          if (ref.watch(domainMapProvider)[id] case final d?)
+            _Item(
+              Icons.forum_rounded,
+              d.name,
+              a.me.leads(id) ? 'You lead this domain' : 'Your domain',
+              '/domains/$id',
+            ),
+      // With the side panel these are tabs of their own; phones list them here.
+      if (!wide) ...const [
+        _Item(
+          Icons.campaign_rounded,
+          'Announcements',
+          'Updates from your leads',
+          '/announcements',
         ),
-      const _Item(
-        Icons.campaign_rounded,
-        'Announcements',
-        'Updates from your leads',
-        '/announcements',
-      ),
-      const _Item(
-        Icons.groups_rounded,
-        'Meetings',
-        'Agenda, minutes, action items',
-        '/meetings',
-      ),
+        _Item(
+          Icons.groups_rounded,
+          'Meetings',
+          'Agenda, minutes, action items',
+          '/meetings',
+        ),
+      ],
       const _Item(
         Icons.folder_rounded,
         'Vault',
@@ -110,7 +124,7 @@ class MoreScreen extends ConsumerWidget {
                                   backgroundColor: p.amber,
                                 )
                               : const Icon(Icons.chevron_right_rounded),
-                          onTap: () => context.push(items[i].route),
+                          onTap: () => openRoute(context, items[i].route),
                         ),
                       ],
                     ],

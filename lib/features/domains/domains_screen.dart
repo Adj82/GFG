@@ -10,6 +10,8 @@ import '../../core/widgets/icons.dart';
 import '../../core/widgets/page.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
+import '../announcements/announcements_screen.dart';
+import '../tasks/task_form.dart';
 
 /// One row of the overview: what a domain did most recently.
 class DomainActivity {
@@ -65,7 +67,7 @@ final domainActivityProvider = Provider<List<DomainActivity>>((ref) {
       DomainActivity(
         domain: d,
         lead: lead,
-        members: mine.length,
+        members: mine.where((m) => !m.leads(d.id)).length,
         openTasks: tasks.where((t) => t.domainId == d.id && !t.isDone).length,
         lastAt: last?.$1,
         lastText: last?.$2 ?? 'No activity yet',
@@ -214,7 +216,15 @@ class DomainDetailScreen extends ConsumerWidget {
     final a = ref.watch(accessProvider);
     final domain = ref.watch(domainMapProvider)[domainId];
     if (a == null || domain == null) return const SizedBox.shrink();
-    if (!a.can(Permission.viewAllDomains)) return const SizedBox.shrink();
+    // The core team sees every domain; everyone else their own.
+    if (!a.can(Permission.viewAllDomains) &&
+        !a.me.ownDomains.contains(domainId)) {
+      return const SizedBox.shrink();
+    }
+    final iLead = a.me.leads(domainId);
+    final canAssign = a.canIn(Permission.assignTasks, domainId: domainId);
+    final canPost =
+        a.can(Permission.postAnnouncements) && a.reaches(domainId: domainId);
     final members =
         ref
             .watch(membersProvider)
@@ -255,6 +265,35 @@ class DomainDetailScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (iLead || canAssign || canPost) ...[
+                  Wrap(
+                    spacing: Gap.sm,
+                    runSpacing: Gap.sm,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (iLead)
+                        Pill(
+                          'You lead this domain',
+                          tone: Tone.green(context),
+                          icon: Icons.verified_rounded,
+                        ),
+                      if (canAssign)
+                        FilledButton.icon(
+                          onPressed: () =>
+                              showTaskForm(context, domainId: domainId),
+                          icon: const Icon(Icons.add_task_rounded),
+                          label: const Text('Assign a task'),
+                        ),
+                      if (canPost)
+                        OutlinedButton.icon(
+                          onPressed: () => showAnnouncementForm(context),
+                          icon: const Icon(Icons.campaign_rounded),
+                          label: const Text('Announce'),
+                        ),
+                    ],
+                  ),
+                  gap(),
+                ],
                 heading('People (${members.length})'),
                 Panel(
                   padding: EdgeInsets.zero,

@@ -5,16 +5,24 @@ import 'package:go_router/go_router.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/palette.dart';
 import '../core/widgets/brand.dart';
+import '../data/derived.dart';
 import '../data/providers.dart';
 import '../domain/expense_rules.dart';
 
+/// Width from which the side panel replaces the bottom bar.
+const kRailBreakpoint = 840.0;
+
 class _Dest {
-  const _Dest(this.label, this.icon, this.selectedIcon);
+  const _Dest(this.label, this.icon, this.selectedIcon, {this.onPhone = true});
   final String label;
   final IconData icon;
   final IconData selectedIcon;
+
+  /// Phones have room for five tabs; the rest live under More there.
+  final bool onPhone;
 }
 
+/// One per branch of the shell route, in the same order (see router.dart).
 const _dests = [
   _Dest('Home', Icons.home_outlined, Icons.home_rounded),
   _Dest(
@@ -24,12 +32,33 @@ const _dests = [
   ),
   _Dest('Events', Icons.event_outlined, Icons.event_rounded),
   _Dest(
+    'Announcements',
+    Icons.campaign_outlined,
+    Icons.campaign_rounded,
+    onPhone: false,
+  ),
+  _Dest(
+    'Meetings',
+    Icons.groups_outlined,
+    Icons.groups_rounded,
+    onPhone: false,
+  ),
+  _Dest(
     'Funds',
     Icons.account_balance_wallet_outlined,
     Icons.account_balance_wallet_rounded,
   ),
   _Dest('More', Icons.grid_view_outlined, Icons.grid_view_rounded),
 ];
+
+/// Announcements this person hasn't read yet. Drives that tab's badge.
+final unreadAnnouncementsProvider = Provider<int>((ref) {
+  final me = ref.watch(authUserIdProvider);
+  return ref
+      .watch(visibleAnnouncementsProvider)
+      .where((x) => !x.readBy.contains(me))
+      .length;
+});
 
 /// Number of expenses waiting on the signed-in person. Drives the Funds badge.
 final pendingApprovalsProvider = Provider<int>((ref) {
@@ -60,23 +89,39 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
-    final wide = MediaQuery.sizeOf(context).width >= 840;
+    final wide = MediaQuery.sizeOf(context).width >= kRailBreakpoint;
     final pending = ref.watch(pendingApprovalsProvider);
+    final unreadPosts = ref.watch(unreadAnnouncementsProvider);
     final org = ref.watch(organizationProvider);
 
     Widget icon(int i, bool selected) {
       final d = _dests[i];
       final base = Icon(selected ? d.selectedIcon : d.icon);
-      if (i == 3 && pending > 0) {
+      final count = switch (d.label) {
+        'Funds' => pending,
+        'Announcements' => unreadPosts,
+        _ => 0,
+      };
+      if (count > 0) {
         return Badge(
-          label: Text('$pending'),
-          backgroundColor: p.red,
+          label: Text('$count'),
+          backgroundColor: d.label == 'Funds' ? p.red : p.green,
           textColor: Colors.white,
           child: base,
         );
       }
       return base;
     }
+
+    // Phones show five tabs; Announcements and Meetings sit under More there,
+    // so those two pages keep More highlighted.
+    final phone = [
+      for (var i = 0; i < _dests.length; i++)
+        if (_dests[i].onPhone) i,
+    ];
+    final phoneSelected = phone.contains(shell.currentIndex)
+        ? phone.indexOf(shell.currentIndex)
+        : phone.length - 1;
 
     if (wide) {
       return Scaffold(
@@ -132,10 +177,10 @@ class AppShell extends ConsumerWidget {
           border: Border(top: BorderSide(color: p.line)),
         ),
         child: NavigationBar(
-          selectedIndex: shell.currentIndex,
-          onDestinationSelected: _go,
+          selectedIndex: phoneSelected,
+          onDestinationSelected: (n) => _go(phone[n]),
           destinations: [
-            for (var i = 0; i < _dests.length; i++)
+            for (final i in phone)
               NavigationDestination(
                 icon: icon(i, false),
                 selectedIcon: icon(i, true),

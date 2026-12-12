@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/palette.dart';
+import '../../core/utils/nav.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/basics.dart';
 import '../../core/widgets/page.dart';
@@ -62,7 +62,7 @@ class InboxScreen extends ConsumerWidget {
                         onTap: () {
                           ref.read(noticeActionsProvider).markRead(items[i]);
                           final r = items[i].route;
-                          if (r != null) context.push(r);
+                          if (r != null) openRoute(context, r);
                         },
                         child: Padding(
                           padding: const EdgeInsets.all(Gap.lg),

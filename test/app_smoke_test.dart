@@ -142,4 +142,52 @@ void main() {
       });
     }
   }
+
+  testWidgets('side panel has Announcements and Meetings as tabs', (
+    tester,
+  ) async {
+    final c = await boot(tester, '2305318@kiit.ac.in', const Size(1280, 900));
+    expect(find.byType(NavigationRail), findsOneWidget);
+    for (final label in [
+      'Home',
+      'Tasks',
+      'Events',
+      'Announcements',
+      'Meetings',
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+        reason: label,
+      );
+    }
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Meetings'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(c.read(routerProvider).state.uri.path, '/meetings');
+    expect(find.byType(NavigationRail), findsOneWidget);
+    // More no longer repeats them.
+    await visit(tester, c, '/more');
+    expect(find.text('Updates from your leads'), findsNothing);
+  });
+
+  testWidgets('on a phone they stay under More and the bar keeps five tabs', (
+    tester,
+  ) async {
+    final c = await boot(tester, '2305318@kiit.ac.in', const Size(430, 932));
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    await visit(tester, c, '/more');
+    await tester.tap(find.text('Announcements'));
+    await tester.pumpAndSettle();
+    expect(c.read(routerProvider).state.uri.path, '/announcements');
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
 }

@@ -67,6 +67,13 @@ class Member implements Entity {
   bool leads(String domain) =>
       (roleId == 'domain_lead' && domainId == domain) ||
       leadOf.contains(domain);
+
+  /// Every domain this person belongs to or leads, their own first.
+  List<String> get ownDomains => [
+    ?domainId,
+    ...leadOf.where((d) => d != domainId),
+  ];
+
   final MemberStatus status;
   final DateTime joinedAt;
 
