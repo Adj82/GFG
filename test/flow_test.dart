@@ -161,7 +161,7 @@ void main() {
     expect(c.read(organizationProvider)!.currentTerm, '2027–28');
   });
 
-  test('a join request notifies the lead and the whole core team', () async {
+  test('a join request reaches the lead and the whole core team', () async {
     final c = await _boot();
     await c
         .read(authActionsProvider)
@@ -176,14 +176,17 @@ void main() {
           why: 'Keen',
         );
     await Future<void>.delayed(const Duration(milliseconds: 50));
+    final me = c.read(currentMemberProvider)!;
+    expect(me.status, MemberStatus.pending);
+    expect(
+      c.read(applicationsProvider).where((a) => a.memberId == me.id),
+      hasLength(1),
+    );
+
+    // Reviewers find it by looking (home banner, People → Requests); an
+    // applicant can't write notices, so none are sent.
     final members = {for (final m in c.read(membersProvider)) m.rollNo: m.id};
-    final told = c
-        .read(noticesProvider)
-        .where(
-          (n) => n.title == 'New join request' && n.body.contains('New Person'),
-        )
-        .map((n) => n.recipientId)
-        .toSet();
+    final reviewers = c.read(peopleActionsProvider).reviewersOf('web').toSet();
     for (final roll in [
       '2205233',
       '2105101',
@@ -193,9 +196,76 @@ void main() {
       '2205170',
       '2205171',
     ]) {
-      expect(told, contains(members[roll]), reason: roll);
+      expect(reviewers, contains(members[roll]), reason: roll);
     }
-    expect(told, isNot(contains(members['2205211']))); // app lead
+    expect(reviewers, isNot(contains(members['2205211']))); // app lead
+    expect(
+      c.read(noticesProvider).where((n) => n.body.contains('New Person')),
+      isEmpty,
+    );
+  });
+
+  test(
+    'RSVP: guests share the seats, answering twice changes nothing',
+    () async {
+      final c = await _boot();
+      await _as(c, '2305318'); // member
+      final acts = c.read(eventActionsProvider);
+      final me = c.read(currentMemberProvider)!;
+      final e = c
+          .read(eventsProvider)
+          .firstWhere((x) => !x.isPast() && !x.cancelled && x.isPublic);
+      await acts.toggleRsvp(e);
+      await acts.toggleRsvp(e); // stale copy: still "not going" → no-op
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      var now = c.read(eventMapProvider)[e.id]!;
+      expect(now.rsvpIds.where((id) => id == me.id), hasLength(1));
+      await acts.toggleRsvp(now);
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      now = c.read(eventMapProvider)[e.id]!;
+      expect(now.rsvpIds, isNot(contains(me.id)));
+    },
+  );
+
+  test('announcement read receipts add one id and never lose others', () async {
+    final c = await _boot();
+    await _as(c, '2305318');
+    final me = c.read(currentMemberProvider)!;
+    c.listen(announcementsProvider, (_, _) {});
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    final a = c
+        .read(announcementsProvider)
+        .firstWhere((x) => !x.readBy.contains(me.id));
+    final others = [...a.readBy];
+    await c.read(announcementActionsProvider).markRead(a);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    final after = c.read(announcementsProvider).firstWhere((x) => x.id == a.id);
+    expect(after.readBy, containsAll([...others, me.id]));
+    expect(after.readBy.where((id) => id == me.id), hasLength(1));
+  });
+
+  test('a new term clears "also leads" from outgoing office bearers', () async {
+    final c = await _boot();
+    await _as(c, '2105101'); // president
+    final members = c.read(membersProvider);
+    final lead = members.firstWhere((m) => m.rollNo == '2205211'); // app lead
+    final newPres = members.firstWhere((m) => m.rollNo == '2305318');
+    await c.read(peopleActionsProvider).setLeadOf(lead, ['cloud']);
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(c.read(membersProvider).firstWhere((m) => m.id == lead.id).leadOf, [
+      'cloud',
+    ]);
+    await c
+        .read(termActionsProvider)
+        .startNewTerm(
+          newTerm: '2027–28',
+          offices: [Office(roleId: 'president', holderId: newPres.id)],
+          alumniIds: const {},
+        );
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final after = c.read(membersProvider).firstWhere((m) => m.id == lead.id);
+    expect(after.roleId, 'member');
+    expect(after.leadOf, isEmpty);
   });
 
   test(

@@ -144,14 +144,9 @@ class AuthActions extends ActionsBase {
             createdAt: at,
           ),
         );
-    final domain = ref.read(domainMapProvider)[domainId]?.name ?? 'a domain';
-    await notify(
-      reviewersOf(domainId),
-      kind: NoticeKind.people,
-      title: 'New join request',
-      body: '${name.trim()} wants to join $domain.',
-      route: '/people/requests/$uid',
-    );
+    // Reviewers are not notified here: an applicant is not a member yet, so
+    // the rules (rightly) don't let them write notices. Reviewers see new
+    // requests on their home screen and under People → Requests.
   }
 
   Future<void> updateProfile(Member updated) =>
@@ -177,7 +172,7 @@ class PeopleActions extends ActionsBase {
         body: interviewAt == null
             ? 'Your lead will share the time with you.'
             : 'Interview on ${interviewAt.day}/${interviewAt.month} at ${interviewAt.hour}:${interviewAt.minute.toString().padLeft(2, '0')}.',
-        route: '/pending',
+        route: '/status',
       );
     }
   }
@@ -426,9 +421,11 @@ class TermActions extends ActionsBase {
 
     // 2. Everyone who held an office drops to member unless reassigned below.
     for (final id in updated.keys.toList()) {
-      updated[id] = current(
-        id,
-      ).copyWith(roleId: DefaultRoles.member, department: null);
+      updated[id] = current(id).copyWith(
+        roleId: DefaultRoles.member,
+        department: null,
+        leadOf: const [], // "also leads" belongs to the outgoing term
+      );
     }
 
     // 3. Seat the new cabinet.

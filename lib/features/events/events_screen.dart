@@ -14,6 +14,7 @@ import '../../core/widgets/page.dart';
 import '../../data/derived.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
+import '../../domain/actions/guest_actions.dart';
 import 'event_form.dart';
 
 final _showPastProvider = StateProvider<bool>((ref) => false);
@@ -204,6 +205,8 @@ class EventCard extends ConsumerWidget {
     final live = event.isLive() || event.checkInOpen;
     final past = event.isPast();
     final attended = ref.watch(eventAttendanceProvider(event.id)).length;
+    final taken =
+        event.rsvpIds.length + ref.watch(guestCountProvider(event.id));
     final doneTasks = tasks.where((t) => t.isDone).length;
 
     return Panel(
@@ -325,8 +328,8 @@ class EventCard extends ConsumerWidget {
                       const SizedBox(width: 4),
                       Text(
                         event.capacity == null
-                            ? '${event.rsvpIds.length} going'
-                            : '${event.rsvpIds.length}/${event.capacity} going',
+                            ? '$taken going'
+                            : '$taken/${event.capacity} going',
                         style: context.text.bodySmall,
                       ),
                       if (tasks.isNotEmpty) ...[

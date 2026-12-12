@@ -30,6 +30,12 @@ final publicEventProvider = Provider.family<PublicEvent?, String>(
       ref.watch(publicEventsProvider).where((e) => e.id == id).firstOrNull,
 );
 
+/// Guest registrations on an event (a team counts once). They take seats
+/// from the same capacity as member RSVPs.
+final guestCountProvider = Provider.family<int, String>(
+  (ref, id) => ref.watch(publicEventProvider(id))?.guests ?? 0,
+);
+
 /// Guest registrations for one event, for organisers.
 final eventRegistrationsProvider =
     Provider.family<List<EventRegistration>, String>(

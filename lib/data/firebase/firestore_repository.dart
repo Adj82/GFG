@@ -76,5 +76,11 @@ class FirestoreRepository<T extends Entity> implements Repository<T> {
   }
 
   @override
+  Future<void> addToList(String id, String field, String value) =>
+      _col.doc(id).update({
+        field: FieldValue.arrayUnion([value]),
+      });
+
+  @override
   Future<void> delete(String id) => _col.doc(id).delete();
 }

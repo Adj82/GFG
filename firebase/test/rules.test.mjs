@@ -1,5 +1,6 @@
 // Security rules tests. Run from the firebase folder:  npm run test:rules
 // (starts the Firestore emulator, then runs this file).
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import {
@@ -7,7 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection, deleteDoc, doc, getDoc, getDocs, increment, query, setDoc,
-  updateDoc, where, writeBatch,
+  updateDoc, where, writeBatch, runTransaction, arrayUnion,
 } from 'firebase/firestore';
 
 const setup = JSON.parse(readFileSync(new URL('../bootstrap.json', import.meta.url)));
@@ -242,6 +243,46 @@ describe('events and RSVPs', () => {
     await assertSucceeds(updateDoc(ref(m, 'publicEvents/ev1'), { rsvps: 2 }));
     await assertFails(updateDoc(ref(m, 'publicEvents/ev1'), { rsvps: 0 }));
     await assertFails(updateDoc(ref(m, 'publicEvents/ev1'), { title: 'Hacked' }));
+  });
+  test('RSVP as the app does it: one transaction, latest list, count in step', async () => {
+    const m = as('appMember');
+    const rsvp = (db, going) => runTransaction(db, async (tx) => {
+      const evRef = ref(db, 'events/ev1');
+      const data = (await tx.get(evRef)).data();
+      const ids = [...data.rsvpIds];
+      const i = ids.indexOf('appMember');
+      if ((i >= 0) === going) return;
+      if (going) ids.push('appMember'); else ids.splice(i, 1);
+      tx.update(evRef, { rsvpIds: ids });
+      tx.update(ref(db, 'publicEvents/ev1'), { rsvps: ids.length });
+    });
+    await assertSucceeds(rsvp(m, true));
+    // Someone else RSVPs in between: the next transaction reads their id too.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(ref(ctx.firestore(), 'events/ev1'), { rsvpIds: ['webMember', 'appMember', 'webLead'] });
+      await updateDoc(ref(ctx.firestore(), 'publicEvents/ev1'), { rsvps: 3 });
+    });
+    await assertSucceeds(rsvp(m, false));
+    const left = (await getDoc(ref(m, 'events/ev1'))).data().rsvpIds;
+    assert.deepEqual(left.sort(), ['webLead', 'webMember']);
+    assert.equal((await getDoc(ref(m, 'publicEvents/ev1'))).data().rsvps, 2);
+  });
+  test('read receipts: arrayUnion of your own id only', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(ref(ctx.firestore(), 'announcements/a1'), {
+        id: 'a1', title: 'Hi', body: '', audience: 'society', authorId: 'president',
+        createdAt: new Date().toISOString(), pinned: false, readBy: ['president', 'webLead'],
+      });
+    });
+    await assertSucceeds(updateDoc(ref(as('appMember'), 'announcements/a1'), { readBy: arrayUnion('appMember') }));
+    await assertSucceeds(updateDoc(ref(as('webMember'), 'announcements/a1'), { readBy: arrayUnion('webMember') }));
+    const got = (await getDoc(ref(as('webMember'), 'announcements/a1'))).data().readBy;
+    assert.deepEqual(got.sort(), ['appMember', 'president', 'webLead', 'webMember']);
+    await assertFails(updateDoc(ref(as('appMember'), 'announcements/a1'), { readBy: arrayUnion('webLead2') }));
+  });
+  test('a term handover can clear "also leads"', async () => {
+    await assertSucceeds(updateDoc(ref(as('president'), 'members/appLead'), { roleId: 'member', leadOf: [] }));
+    await assertFails(updateDoc(ref(as('webLead'), 'members/appLead'), { leadOf: [] }));
   });
   test('organisers keep the visitor copy in step but cannot touch seat counts', async () => {
     const lead = as('webLead');

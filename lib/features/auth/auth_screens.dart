@@ -318,7 +318,7 @@ class AccountStatusScreen extends ConsumerWidget {
       MemberStatus.rejected => (
         Icons.do_not_disturb_on_outlined,
         'Your request wasn’t accepted this time',
-        'Thanks for applying. You can apply again when the next induction opens.',
+        'Thanks for applying. If you’d like to be reconsidered, talk to a domain lead or the core team.',
       ),
       MemberStatus.disabled => (
         Icons.lock_outline_rounded,

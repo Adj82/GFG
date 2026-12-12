@@ -55,6 +55,15 @@ class LocalRepository<T extends Entity> implements Repository<T> {
       _store.putAll(_collection, items.map((e) => e.toJson()));
 
   @override
+  Future<void> addToList(String id, String field, String value) async {
+    final doc = _store.get(_collection, id);
+    if (doc == null) return;
+    final list = [...(doc[field] as List? ?? const [])];
+    if (!list.contains(value)) list.add(value);
+    await _store.put(_collection, {...doc, field: list});
+  }
+
+  @override
   Future<void> delete(String id) => _store.remove(_collection, id);
 }
 

@@ -1,11 +1,77 @@
 {
   "_help": "People who get access the first time they sign in with Google. roleId is one of: president, vice_president, technical_head, event_head, sponsorship_head, marketing_head, domain_lead (needs domainId), member (needs domainId). Optional leadOf lists extra domains they also lead, e.g. [\"app\"]. Domain ids are in bootstrap.json. Everyone else is added from People → Add member in the app.",
   "invites": [
-    { "email": "2405508@kiit.ac.in", "name": "", "roleId": "president", "leadOf": ["cloud"] },
-    { "email": "2430143@kiit.ac.in", "name": "", "roleId": "technical_head", "leadOf": ["app"] },
-    { "email": "24155972@kiit.ac.in", "name": "", "roleId": "sponsorship_head" },
-    { "email": "24051976@kiit.ac.in", "name": "", "roleId": "event_head" },
-    { "email": "2405381@kiit.ac.in", "name": "", "roleId": "vice_president" },
-    { "email": "24051599@kiit.ac.in", "name": "", "roleId": "marketing_head" }
+    {
+      "email": "2405508@kiit.ac.in",
+      "name": "",
+      "roleId": "president",
+      "leadOf": [
+        "cloud"
+      ]
+    },
+    {
+      "email": "2430143@kiit.ac.in",
+      "name": "",
+      "roleId": "technical_head",
+      "leadOf": [
+        "app"
+      ]
+    },
+    {
+      "email": "24155972@kiit.ac.in",
+      "name": "",
+      "roleId": "sponsorship_head"
+    },
+    {
+      "email": "24051976@kiit.ac.in",
+      "name": "",
+      "roleId": "event_head"
+    },
+    {
+      "email": "2405381@kiit.ac.in",
+      "name": "",
+      "roleId": "vice_president"
+    },
+    {
+      "email": "24051599@kiit.ac.in",
+      "name": "",
+      "roleId": "marketing_head"
+    },
+    {
+      "email": "24155055@kiit.ac.in",
+      "name": "",
+      "roleId": "domain_lead",
+      "domainId": "social"
+    },
+    {
+      "email": "2405231@kiit.ac.in",
+      "name": "Shivang Sharma",
+      "roleId": "domain_lead",
+      "domainId": "sponsorship"
+    },
+    {
+      "email": "2405166@kiit.ac.in",
+      "name": "Sujal Paul",
+      "roleId": "domain_lead",
+      "domainId": "broadcasting"
+    },
+    {
+      "email": "2405551@kiit.ac.in",
+      "name": "",
+      "roleId": "domain_lead",
+      "domainId": "admin"
+    },
+    {
+      "email": "24155245@kiit.ac.in",
+      "name": "",
+      "roleId": "domain_lead",
+      "domainId": "uiux"
+    },
+    {
+      "email": "2405127@kiit.ac.in",
+      "name": "",
+      "roleId": "domain_lead",
+      "domainId": "marketing"
+    }
   ]
 }

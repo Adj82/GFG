@@ -13,6 +13,7 @@ import '../../core/widgets/page.dart';
 import '../../data/derived.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
+import '../../domain/access.dart';
 import '../../domain/actions/guest_actions.dart';
 import '../../domain/actions/work_actions.dart';
 import '../../domain/expense_rules.dart';
@@ -57,10 +58,8 @@ class EventDetailScreen extends ConsumerWidget {
     final domains = ref.watch(domainMapProvider);
     final going = event.rsvpIds.contains(a.me.id);
     final past = event.isPast();
-    final full =
-        event.capacity != null &&
-        event.rsvpIds.length >= event.capacity! &&
-        !going;
+    final taken = event.rsvpIds.length + ref.watch(guestCountProvider(eventId));
+    final full = event.capacity != null && taken >= event.capacity! && !going;
     final attendance = ref.watch(eventAttendanceProvider(eventId));
     final checkedIn = attendance.any((r) => r.memberId == a.me.id);
     final actions = ref.read(eventActionsProvider);
@@ -242,7 +241,7 @@ class _Overview extends ConsumerWidget {
   const _Overview({required this.event, required this.access});
 
   final SocietyEvent event;
-  final dynamic access;
+  final Access access;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -255,6 +254,8 @@ class _Overview extends ConsumerWidget {
     final done = tasks.where((t) => t.isDone).length;
     final attendance = ref.watch(eventAttendanceProvider(event.id));
     final past = event.isPast();
+    final taken =
+        event.rsvpIds.length + ref.watch(guestCountProvider(event.id));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,8 +301,8 @@ class _Overview extends ConsumerWidget {
                 icon: Icons.people_outline_rounded,
                 label: 'Going',
                 value: event.capacity == null
-                    ? '${event.rsvpIds.length} people'
-                    : '${event.rsvpIds.length} of ${event.capacity} seats',
+                    ? '$taken people'
+                    : '$taken of ${event.capacity} seats',
               ),
             ],
           ),

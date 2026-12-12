@@ -27,8 +27,10 @@ abstract interface class PublicEventsStore {
   /// hides the copy when the event is no longer public.
   Future<void> publish(SocietyEvent e);
 
-  /// After a member RSVPs: the one field members may change on the copy.
-  Future<void> updateRsvps(SocietyEvent e);
+  /// A member RSVPs or cancels. Changes the event and the RSVP count on the
+  /// visitors' copy together, from the latest stored list, so two people
+  /// answering at once never undo each other.
+  Future<void> setRsvp(String eventId, String memberId, {required bool going});
 }
 
 /// Thrown when the last seat went while the form was open.
@@ -150,10 +152,21 @@ class FirestorePublicEvents implements PublicEventsStore {
   }
 
   @override
-  Future<void> updateRsvps(SocietyEvent e) async {
-    if (!e.isPublic) return;
-    await _events.doc(e.id).update({'rsvps': e.rsvpIds.length});
-  }
+  Future<void> setRsvp(
+    String eventId,
+    String memberId, {
+    required bool going,
+  }) => _org.firestore.runTransaction((tx) async {
+    final ref = _org.collection(Collections.events).doc(eventId);
+    final data = (await tx.get(ref)).data();
+    final copy = await tx.get(_events.doc(eventId));
+    if (data == null) return;
+    final ids = [...(data['rsvpIds'] as List? ?? const []).cast<String>()];
+    if (ids.contains(memberId) == going) return;
+    going ? ids.add(memberId) : ids.remove(memberId);
+    tx.update(ref, {'rsvpIds': ids});
+    if (copy.exists) tx.update(_events.doc(eventId), {'rsvps': ids.length});
+  });
 }
 
 // ── On-device (tests and offline demo) ───────────────────────────────────────
@@ -236,5 +249,16 @@ class LocalPublicEvents implements PublicEventsStore {
   Future<void> publish(SocietyEvent e) async {}
 
   @override
-  Future<void> updateRsvps(SocietyEvent e) async {}
+  Future<void> setRsvp(
+    String eventId,
+    String memberId, {
+    required bool going,
+  }) async {
+    final doc = _store.get(Collections.events, eventId);
+    if (doc == null) return;
+    final ids = [...(doc['rsvpIds'] as List? ?? const []).cast<String>()];
+    if (ids.contains(memberId) == going) return;
+    going ? ids.add(memberId) : ids.remove(memberId);
+    await _store.put(Collections.events, {...doc, 'rsvpIds': ids});
+  }
 }

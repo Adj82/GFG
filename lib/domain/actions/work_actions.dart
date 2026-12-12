@@ -215,14 +215,9 @@ class EventActions extends ActionsBase {
 
   Future<void> toggleRsvp(SocietyEvent e) async {
     final going = e.rsvpIds.contains(myId);
-    final after = e.copyWith(
-      rsvpIds: going
-          ? e.rsvpIds.where((id) => id != myId).toList()
-          : [...e.rsvpIds, myId],
-    );
-    await ref.read(eventRepo).save(after);
-    // Members may change only the RSVP count on the visitors' copy.
-    await ref.read(publicEventsStoreProvider).updateRsvps(after);
+    await ref
+        .read(publicEventsStoreProvider)
+        .setRsvp(e.id, myId, going: !going);
   }
 
   Future<void> setCheckInOpen(SocietyEvent e, bool open) =>
@@ -320,9 +315,7 @@ class AnnouncementActions extends ActionsBase {
 
   Future<void> markRead(Announcement a) async {
     if (a.readBy.contains(myId)) return;
-    await ref
-        .read(announcementRepo)
-        .save(a.copyWith(readBy: [...a.readBy, myId]));
+    await ref.read(announcementRepo).addToList(a.id, 'readBy', myId);
   }
 
   Future<void> delete(Announcement a) =>

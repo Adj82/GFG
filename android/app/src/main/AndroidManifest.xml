@@ -1,6 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Firebase needs the network in release builds too (debug/profile
+         manifests add it on their own). The camera scans check-in QR codes. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
-        android:label="gfghub"
+        android:label="SocietyOS"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -77,6 +77,11 @@ abstract interface class Repository<T extends Entity> {
 
   Future<void> saveAll(Iterable<T> items);
 
+  /// Adds [value] to the list in [field] without rewriting the record, so two
+  /// people doing it at once never undo each other (and the write is exactly
+  /// "one more entry", which is what the security rules allow).
+  Future<void> addToList(String id, String field, String value);
+
   Future<void> delete(String id);
 }
 

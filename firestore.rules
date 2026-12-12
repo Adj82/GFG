@@ -137,7 +137,7 @@ service cloud.firestore {
           // Extra domains someone leads (display only; grants nothing).
           || (can('manageMembers') && onlyChanges(['leadOf']))
           || (can('manageTerm') &&
-              onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt']));
+              onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt', 'leadOf']));
         allow delete: if false;               // history is never deleted
       }
 
