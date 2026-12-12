@@ -33,16 +33,11 @@ const _dests = [
   _Dest('Events', Icons.event_outlined, Icons.event_rounded),
   _Dest(
     'Announcements',
-    Icons.campaign_outlined,
+    Icons.campaign_rounded,
     Icons.campaign_rounded,
     onPhone: false,
   ),
-  _Dest(
-    'Meetings',
-    Icons.groups_outlined,
-    Icons.groups_rounded,
-    onPhone: false,
-  ),
+  _Dest('Meetings', Icons.groups_rounded, Icons.groups_rounded, onPhone: false),
   _Dest(
     'Funds',
     Icons.account_balance_wallet_outlined,
