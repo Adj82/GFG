@@ -173,7 +173,8 @@ describe('joining', () => {
   test('only the President/VP set who else leads a domain', async () => {
     await assertFails(setDoc(ref(as('faker'), 'members/faker'),
       { ...member('faker', { roleId: 'member', domainId: 'web', status: 'pending' }), leadOf: ['web'] }));
-    await assertFails(updateDoc(ref(as('techHead'), 'members/techHead'), { leadOf: ['app'] }));
+    await assertFails(updateDoc(ref(as('webLead'), 'members/webLead'), { leadOf: ['app'] }));
+    await assertSucceeds(updateDoc(ref(as('techHead'), 'members/techHead'), { leadOf: ['app'] }));
     await assertSucceeds(updateDoc(ref(as('president'), 'members/techHead'), { leadOf: ['app'] }));
     await assertSucceeds(updateDoc(ref(as('president'), 'members/president'), { leadOf: ['cloud'] }));
   });
@@ -181,6 +182,98 @@ describe('joining', () => {
     await assertFails(updateDoc(ref(as('webMember'), 'members/webMember'), { roleId: 'president' }));
     await assertSucceeds(updateDoc(ref(as('webMember'), 'members/webMember'), { bio: 'Hi' }));
     await assertFails(updateDoc(ref(as('applicant'), 'members/applicant'), { status: 'active' }));
+  });
+});
+
+describe('core powers and handing over seats', () => {
+  test('core members add and change people, but never touch core seats', async () => {
+    const core = as('eventHead');
+    // Anything non-core: change roles, appoint leads, add invites.
+    await assertSucceeds(updateDoc(ref(core, 'members/webMember'),
+      { roleId: 'domain_lead', domainId: 'web', department: 'technical' }));
+    await assertSucceeds(updateDoc(ref(core, 'members/appLead'), { roleId: 'member', leadOf: [] }));
+    await assertSucceeds(setDoc(ref(core, 'invites/x@kiit.ac.in'),
+      { id: 'x@kiit.ac.in', name: 'X', roleId: 'member', domainId: 'web' }));
+    // Core seats are the President's: no appointing, removing, or inviting.
+    await assertFails(updateDoc(ref(core, 'members/appMember'), { roleId: 'president' }));
+    await assertFails(updateDoc(ref(core, 'members/appMember'), { roleId: 'technical_head' }));
+    await assertFails(updateDoc(ref(core, 'members/techHead'), { roleId: 'member' }));
+    await assertFails(updateDoc(ref(core, 'members/president'), { roleId: 'member' }));
+    await assertFails(setDoc(ref(core, 'invites/y@kiit.ac.in'),
+      { id: 'y@kiit.ac.in', name: 'Y', roleId: 'president' }));
+    await assertSucceeds(updateDoc(ref(as('president'), 'members/appMember'), { roleId: 'technical_head' }));
+    // Whole-term reset stays with the President.
+    await assertFails(updateDoc(ref(core, 'meta/org'), { currentTerm: '2099' }));
+    await assertFails(setDoc(ref(core, 'roles/member'), { ...setup.roles.find((r) => r.id === 'member'), name: 'x' }));
+    // They see and run everything the President does.
+    await assertSucceeds(getDocs(col(core, 'income')));
+    await assertSucceeds(getDocs(col(core, 'audit')));
+  });
+  test('the President can reset every office in a new term, including their own', async () => {
+    const db = as('president');
+    const b = writeBatch(db);
+    const reset = { roleId: 'member', department: null, history: [{ term: '2026-27', roleId: 'x', domainId: null }], status: 'active', disabledAt: null, leadOf: [] };
+    b.update(ref(db, 'members/president'), reset);
+    b.update(ref(db, 'members/techHead'), reset);
+    b.update(ref(db, 'members/webLead'), reset);
+    b.update(ref(db, 'members/appMember'), { roleId: 'president', department: null, leadOf: [] });
+    await assertFails(updateDoc(ref(as('eventHead'), 'members/techHead'), reset));
+    await assertSucceeds(b.commit());
+  });
+  test('a core member hands their seat to any non-core member, in one batch', async () => {
+    const db = as('eventHead');
+    const b = writeBatch(db);
+    b.update(ref(db, 'members/eventHead'), { roleId: 'member', department: null, leadOf: [], handedOverTo: 'appMember' });
+    b.update(ref(db, 'members/appMember'), { roleId: 'event_head', department: 'nonTechnical', leadOf: [] });
+    await assertSucceeds(b.commit());
+    const got = (await getDoc(ref(as('president'), 'members/appMember'))).data();
+    assert.equal(got.roleId, 'event_head');
+    assert.equal(got.domainId, 'app');
+  });
+  test('a handover cannot be half done, faked, or aimed at a core member', async () => {
+    const db = as('eventHead');
+    // Stepping down without a successor in the same batch.
+    await assertFails(updateDoc(ref(db, 'members/eventHead'), { roleId: 'member', handedOverTo: 'appMember' }));
+    // Promoting someone without stepping down.
+    await assertFails(updateDoc(ref(db, 'members/appMember'), { roleId: 'event_head' }));
+    // Swapping seats with another core member.
+    const swap = writeBatch(db);
+    swap.update(ref(db, 'members/eventHead'), { roleId: 'member', handedOverTo: 'techHead' });
+    swap.update(ref(db, 'members/techHead'), { roleId: 'event_head' });
+    await assertFails(swap.commit());
+    // Successor gets a bigger seat than the leaver held.
+    const up = writeBatch(db);
+    up.update(ref(db, 'members/eventHead'), { roleId: 'member', handedOverTo: 'appMember' });
+    up.update(ref(db, 'members/appMember'), { roleId: 'president' });
+    await assertFails(up.commit());
+    // A plain member cannot play along.
+    const wm = as('webMember');
+    const fake = writeBatch(wm);
+    fake.update(ref(wm, 'members/webMember'), { roleId: 'member', handedOverTo: 'appMember' });
+    fake.update(ref(wm, 'members/appMember'), { roleId: 'member' });
+    await assertFails(fake.commit());
+  });
+  test('a lead hands over to a plain member of their own domain only', async () => {
+    const db = as('webLead');
+    const ok = writeBatch(db);
+    ok.update(ref(db, 'members/webLead'), { roleId: 'member', leadOf: [], handedOverTo: 'webMember' });
+    ok.update(ref(db, 'members/webMember'), { roleId: 'domain_lead', department: 'technical', leadOf: [] });
+    await assertSucceeds(ok.commit());
+    assert.equal((await getDoc(ref(as('president'), 'members/webMember'))).data().domainId, 'web');
+    const other = as('appLead');
+    const bad = writeBatch(other);
+    bad.update(ref(other, 'members/appLead'), { roleId: 'member', handedOverTo: 'webMember' });
+    bad.update(ref(other, 'members/webMember'), { roleId: 'domain_lead' });
+    await assertFails(bad.commit());
+    const toLead = writeBatch(other);
+    toLead.update(ref(other, 'members/appLead'), { roleId: 'member', handedOverTo: 'webLead' });
+    toLead.update(ref(other, 'members/webLead'), { roleId: 'domain_lead' });
+    await assertFails(toLead.commit());
+    // A lead cannot hand over a core seat or move a member into another domain.
+    const move = writeBatch(other);
+    move.update(ref(other, 'members/appLead'), { roleId: 'member', handedOverTo: 'appMember' });
+    move.update(ref(other, 'members/appMember'), { roleId: 'domain_lead', domainId: 'web' });
+    await assertFails(move.commit());
   });
 });
 
@@ -196,6 +289,10 @@ describe('suspending', () => {
     const core = as('eventHead');
     await assertSucceeds(updateDoc(ref(core, 'members/appLead'), { status: 'disabled' }));
     await assertFails(updateDoc(ref(core, 'members/eventHead'), { status: 'disabled' }));
+    // Only the President suspends core members.
+    await assertFails(updateDoc(ref(core, 'members/president'), { status: 'disabled' }));
+    await assertFails(updateDoc(ref(core, 'members/techHead'), { status: 'disabled' }));
+    await assertSucceeds(updateDoc(ref(as('president'), 'members/techHead'), { status: 'disabled' }));
     await assertFails(getDocs(col(as('appLead'), 'tasks')));
   });
 });

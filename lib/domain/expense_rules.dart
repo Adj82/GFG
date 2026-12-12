@@ -102,7 +102,7 @@ abstract final class ExpenseRules {
     return members.where((m) {
       final role = roles[m.roleId];
       if (role == null || !m.isActive || m.id == e.submittedBy) return false;
-      final access = Access(me: m, role: role, domains: domains);
+      final access = Access(me: m, role: role, domains: domains, roles: roles);
       return _canActAt(access, e.stage, e.domainId);
     }).toList();
   }

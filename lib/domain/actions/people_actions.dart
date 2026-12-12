@@ -277,6 +277,9 @@ class PeopleActions extends ActionsBase {
     Department? dept,
   }) async {
     final e = email.trim().toLowerCase();
+    if (!access.canAssignRole(roleId)) {
+      throw StateError('Only the President can add someone to a core seat.');
+    }
     if (ref.read(membersProvider).any((m) => m.email.toLowerCase() == e)) {
       throw const AuthFailure('That email already has an account.');
     }
@@ -306,6 +309,11 @@ class PeopleActions extends ActionsBase {
     String? domainId,
     Department? dept,
   }) async {
+    if (!access.canChangeRole(m) || !access.canAssignRole(roleId)) {
+      throw StateError(
+        'Only the President can change a core member or give a core seat.',
+      );
+    }
     final roles = ref.read(roleMapProvider);
     final from = roles[m.roleId]?.name ?? m.roleId;
     final to = roles[roleId]?.name ?? roleId;
@@ -325,6 +333,145 @@ class PeopleActions extends ActionsBase {
       'member.role_changed',
       '${access.me.name} changed ${m.name} from $from to $to',
       targetId: m.id,
+    );
+  }
+
+  /// Hand your own seat (core position or domain lead) to [to], who takes it
+  /// over at once while you step down to a plain member of your domain. Both
+  /// changes are one atomic write, so the seat is never empty or doubled. A
+  /// core member picks any active non-core member; a lead picks a plain
+  /// member of their own domain.
+  Future<void> handOver(Member to) async {
+    final a = access;
+    final me = a.me;
+    if (!a.canHandOverTo(to)) {
+      throw StateError('You can’t hand your position to ${to.name}.');
+    }
+    final roles = ref.read(roleMapProvider);
+    final domains = ref.read(domainMapProvider);
+    final term = ref.read(organizationProvider)?.currentTerm ?? '';
+    final myRole = roles[me.roleId];
+    final roleName = myRole?.name ?? me.roleId;
+    final lead = myRole?.tier == RoleTier.lead;
+
+    List<Map<String, Object?>> past(Member m) => [
+      for (final h in [
+        ...m.history,
+        PastRole(term: term, roleId: m.roleId, domainId: m.domainId),
+      ])
+        h.toJson(),
+    ];
+
+    // The person leaving keeps their domain and everything they did.
+    final outgoing = <String, Object?>{
+      'roleId': DefaultRoles.member,
+      'department': domains[me.domainId]?.department.name,
+      'leadOf': <String>[],
+      'history': past(me),
+      'handedOverTo': to.id,
+    };
+    // The successor keeps their own domain; if they led one, it stays shown
+    // as "also leads" so that domain is not left without someone looking
+    // after it.
+    final wasLead = roles[to.roleId]?.tier == RoleTier.lead;
+    final incoming = <String, Object?>{
+      'roleId': me.roleId,
+      'department': lead
+          ? domains[me.domainId]?.department.name
+          : DefaultRoles.departmentOf(me.roleId)?.name,
+      'leadOf': lead
+          ? <String>[]
+          : {
+              ...to.leadOf,
+              if (wasLead && to.domainId != null) to.domainId!,
+            }.toList(),
+      if (wasLead) 'history': past(to),
+    };
+    await ref.read(memberRepo).patchAll({me.id: outgoing, to.id: incoming});
+
+    final where = lead
+        ? ' of ${domains[me.domainId]?.name ?? 'the domain'}'
+        : '';
+    await notify(
+      [to.id],
+      kind: NoticeKind.people,
+      title: 'You’re the new $roleName$where',
+      body: '${me.name} handed their position over to you.',
+      route: '/profile',
+    );
+    await audit(
+      'member.handover',
+      '${me.name} handed over $roleName$where to ${to.name}',
+      targetId: to.id,
+    );
+  }
+
+  /// Make [newLead] the lead of [domain]. The core team can do this for any
+  /// domain. With [replace] the current lead(s) step down to plain members
+  /// of the domain; without it, [newLead] joins them as a co-lead.
+  Future<void> appointLead(
+    Domain domain,
+    Member newLead, {
+    bool replace = true,
+  }) async {
+    final a = access;
+    if (!a.can(Permission.manageMembers) || !a.canChangeRole(newLead)) {
+      throw StateError('You can’t change ${newLead.name}’s role.');
+    }
+    if (!newLead.isActive) {
+      throw StateError('${newLead.name} isn’t an active member.');
+    }
+    final term = ref.read(organizationProvider)?.currentTerm ?? '';
+    final members = ref.read(activeMembersProvider);
+    final stepDown = replace
+        ? members
+              .where(
+                (m) =>
+                    m.roleId == DefaultRoles.domainLead &&
+                    m.domainId == domain.id &&
+                    m.id != newLead.id,
+              )
+              .toList()
+        : <Member>[];
+    final patches = <String, Map<String, Object?>>{
+      for (final m in stepDown)
+        m.id: {
+          'roleId': DefaultRoles.member,
+          'history': [
+            for (final h in [
+              ...m.history,
+              PastRole(term: term, roleId: m.roleId, domainId: m.domainId),
+            ])
+              h.toJson(),
+          ],
+        },
+      newLead.id: {
+        'roleId': DefaultRoles.domainLead,
+        'domainId': domain.id,
+        'department': domain.department.name,
+        'leadOf': newLead.leadOf.where((d) => d != domain.id).toList(),
+      },
+    };
+    await ref.read(memberRepo).patchAll(patches);
+    await notify(
+      [newLead.id],
+      kind: NoticeKind.people,
+      title: 'You’re now a lead of ${domain.name}',
+      body: '${access.me.name} made you Domain Lead of ${domain.name}.',
+      route: '/domains/${domain.id}',
+    );
+    await notify(
+      stepDown.map((m) => m.id),
+      kind: NoticeKind.people,
+      title: '${domain.name} has a new lead',
+      body: '${newLead.name} is now leading ${domain.name}. You’re a member.',
+      route: '/domains/${domain.id}',
+    );
+    await audit(
+      'member.lead_appointed',
+      '${access.me.name} made ${newLead.name} lead of ${domain.name}'
+          '${stepDown.isEmpty ? '' : ' (replacing ${stepDown.map((m) => m.name).join(', ')})'}',
+      targetId: newLead.id,
     );
   }
 

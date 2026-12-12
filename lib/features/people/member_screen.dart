@@ -13,8 +13,11 @@ import '../../core/widgets/page.dart';
 import '../../data/derived.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
+import '../../domain/default_roles.dart';
 import '../../domain/actions/people_actions.dart';
 import '../../domain/activity.dart';
+
+import 'handover_sheets.dart';
 
 class MyProfileScreen extends ConsumerWidget {
   const MyProfileScreen({super.key});
@@ -284,6 +287,25 @@ class MemberScreen extends ConsumerWidget {
                     ],
                   ),
                 ],
+                if (isMe && a.canHandOver) ...[
+                  const SizedBox(height: Gap.xl),
+                  Text('Your position', style: context.text.titleMedium),
+                  const SizedBox(height: Gap.md),
+                  Panel(
+                    padding: EdgeInsets.zero,
+                    child: ListTile(
+                      leading: const Icon(Icons.swap_horizontal_circle_rounded),
+                      title: Text('Hand over ${role?.name ?? 'my position'}'),
+                      subtitle: Text(
+                        a.isCore
+                            ? 'Pass your seat to any active member and step down to member.'
+                            : 'Pass the lead to a member of your domain.',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => showHandoverSheet(context),
+                    ),
+                  ),
+                ],
                 if (canManage) ...[
                   const SizedBox(height: Gap.xl),
                   Text('Manage', style: context.text.titleMedium),
@@ -314,7 +336,7 @@ class _ManageCard extends ConsumerWidget {
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          if (a.can(Permission.manageMembers))
+          if (a.canChangeRole(m))
             ListTile(
               leading: const Icon(Icons.swap_horiz_rounded),
               title: const Text('Change role'),
@@ -325,7 +347,7 @@ class _ManageCard extends ConsumerWidget {
               ),
             ),
           if (a.can(Permission.manageMembers)) ...[
-            Divider(color: p.line, height: 1),
+            if (a.canChangeRole(m)) Divider(color: p.line, height: 1),
             ListTile(
               leading: const Icon(Icons.hub_outlined),
               title: const Text('Also leads'),
@@ -397,8 +419,13 @@ class _RoleFormState extends ConsumerState<_RoleForm> {
 
   @override
   Widget build(BuildContext context) {
-    final roles = ref.watch(rolesProvider).toList()
-      ..sort((a, b) => b.rank.compareTo(a.rank));
+    final access = ref.watch(accessProvider)!;
+    final roles =
+        ref
+            .watch(rolesProvider)
+            .where((r) => access.canAssignRole(r.id))
+            .toList()
+          ..sort((a, b) => b.rank.compareTo(a.rank));
     final domains = ref.watch(domainsProvider);
     final domainMap = ref.watch(domainMapProvider);
     return FormSheet(
@@ -406,15 +433,9 @@ class _RoleFormState extends ConsumerState<_RoleForm> {
       subtitle: widget.member.name,
       submitLabel: 'Save role',
       onSubmit: () async {
-        final role = ref.read(roleMapProvider)[_roleId];
-        Department? dept;
-        if (role?.scope == RoleScope.department) {
-          dept = _roleId == 'technical_head'
-              ? Department.technical
-              : Department.nonTechnical;
-        } else {
-          dept = domainMap[_domainId]?.department;
-        }
+        final dept =
+            DefaultRoles.departmentOf(_roleId) ??
+            domainMap[_domainId]?.department;
         await ref
             .read(peopleActionsProvider)
             .changeRole(

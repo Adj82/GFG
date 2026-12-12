@@ -1,3 +1,4 @@
+import '../data/models/org.dart';
 import '../data/models/role.dart';
 
 /// Default hierarchy from doc §2: President → VP → Core Heads → Domain Leads → Members,
@@ -29,8 +30,7 @@ abstract final class DefaultRoles {
       scope: RoleScope.society,
       tier: RoleTier.leadership,
       isOfficeBearer: true,
-      permissions: Permission.values.toSet()
-        ..removeAll({Permission.manageTerm, Permission.manageRoles}),
+      permissions: _corePermissions,
     ),
     ..._coreHeads,
     const Role(
@@ -62,22 +62,23 @@ abstract final class DefaultRoles {
     ),
   ];
 
-  static const _corePermissions = {
-    Permission.submitExpense,
-    Permission.reviewExpense,
-    Permission.verifyExpense,
-    Permission.viewScopedFinance,
-    Permission.assignTasks,
-    Permission.postAnnouncements,
-    Permission.manageEvents,
-    Permission.scheduleMeetings,
-    Permission.approveMembers,
-    Permission.manageVault,
-    Permission.viewAnalytics,
-    // The six-person core team sees the treasury and every domain.
-    Permission.viewWallet,
-    Permission.viewAllDomains,
-    Permission.suspendAnyone,
+  /// The five other core roles (VP and the four heads) have the President's
+  /// powers over the whole society, except the three that only the President
+  /// holds: starting a new term (resets every office), editing role
+  /// definitions, and appointing, removing or suspending core members. They
+  /// can still hand their own seat to someone else (see PeopleActions.handOver).
+  static final _corePermissions = Permission.values.toSet()
+    ..removeAll({
+      Permission.manageTerm,
+      Permission.manageRoles,
+      Permission.manageCore,
+    });
+
+  /// Department a core head belongs to (null for President, VP and others).
+  static Department? departmentOf(String roleId) => switch (roleId) {
+    technicalHead => Department.technical,
+    eventHead || sponsorshipHead || marketingHead => Department.nonTechnical,
+    _ => null,
   };
 
   /// The six core roles: President, VP and the four heads below.
@@ -90,12 +91,12 @@ abstract final class DefaultRoles {
     marketingHead,
   };
 
-  static const _coreHeads = [
+  static final _coreHeads = [
     Role(
       id: technicalHead,
       name: 'Technical Head',
       rank: 3,
-      scope: RoleScope.department,
+      scope: RoleScope.society,
       tier: RoleTier.core,
       isOfficeBearer: true,
       permissions: _corePermissions,
@@ -104,7 +105,7 @@ abstract final class DefaultRoles {
       id: eventHead,
       name: 'Event Head',
       rank: 3,
-      scope: RoleScope.department,
+      scope: RoleScope.society,
       tier: RoleTier.core,
       isOfficeBearer: true,
       permissions: _corePermissions,
@@ -113,7 +114,7 @@ abstract final class DefaultRoles {
       id: sponsorshipHead,
       name: 'Sponsorship Head',
       rank: 3,
-      scope: RoleScope.department,
+      scope: RoleScope.society,
       tier: RoleTier.core,
       isOfficeBearer: true,
       permissions: _corePermissions,
@@ -122,7 +123,7 @@ abstract final class DefaultRoles {
       id: marketingHead,
       name: 'Marketing Head',
       rank: 3,
-      scope: RoleScope.department,
+      scope: RoleScope.society,
       tier: RoleTier.core,
       isOfficeBearer: true,
       permissions: _corePermissions,

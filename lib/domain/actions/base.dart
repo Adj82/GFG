@@ -98,6 +98,7 @@ abstract class ActionsBase {
             me: m,
             role: r,
             domains: domains,
+            roles: roles,
           ).sees(audience: audience, domainId: domainId, dept: dept);
         })
         .map((m) => m.id)
@@ -113,7 +114,7 @@ abstract class ActionsBase {
         .where((m) {
           final r = roles[m.roleId];
           if (r == null) return false;
-          final a = Access(me: m, role: r, domains: domains);
+          final a = Access(me: m, role: r, domains: domains, roles: roles);
           return domainId == null
               ? a.can(p) && a.isSocietyWide
               : a.canIn(p, domainId: domainId);
@@ -132,7 +133,12 @@ abstract class ActionsBase {
         .where((m) {
           final r = roles[m.roleId];
           if (r == null) return false;
-          return Access(me: m, role: r, domains: domains).canReview(domainId);
+          return Access(
+            me: m,
+            role: r,
+            domains: domains,
+            roles: roles,
+          ).canReview(domainId);
         })
         .map((m) => m.id)
         .toList();

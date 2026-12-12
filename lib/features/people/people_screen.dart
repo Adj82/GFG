@@ -268,19 +268,20 @@ class _AddMemberFormState extends ConsumerState<_AddMemberForm> {
           email: _email.text,
           roleId: _roleId,
           domainId: _domainId,
-          dept: roles[_roleId]?.scope == RoleScope.department
-              ? (_roleId == DefaultRoles.technicalHead
-                    ? Department.technical
-                    : Department.nonTechnical)
-              : dom?.department,
+          dept: DefaultRoles.departmentOf(_roleId) ?? dom?.department,
         );
     if (mounted) Navigator.pop(context, _email.text.trim().toLowerCase());
   }
 
   @override
   Widget build(BuildContext context) {
-    final roles = ref.watch(rolesProvider).toList()
-      ..sort((a, b) => b.rank.compareTo(a.rank));
+    final access = ref.watch(accessProvider)!;
+    final roles =
+        ref
+            .watch(rolesProvider)
+            .where((r) => access.canAssignRole(r.id))
+            .toList()
+          ..sort((a, b) => b.rank.compareTo(a.rank));
     final domains = ref.watch(domainsProvider);
     final org = ref.watch(organizationProvider);
     return FormSheet(

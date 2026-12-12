@@ -10,7 +10,9 @@ import '../../core/widgets/icons.dart';
 import '../../core/widgets/page.dart';
 import '../../data/models/models.dart';
 import '../../data/providers.dart';
+import '../../domain/default_roles.dart';
 import '../announcements/announcements_screen.dart';
+import '../people/handover_sheets.dart';
 import '../tasks/task_form.dart';
 
 /// One row of the overview: what a domain did most recently.
@@ -225,6 +227,12 @@ class DomainDetailScreen extends ConsumerWidget {
     final canAssign = a.canIn(Permission.assignTasks, domainId: domainId);
     final canPost =
         a.can(Permission.postAnnouncements) && a.reaches(domainId: domainId);
+    // Core: appoint anyone as lead. A lead: pass the lead to a domain member.
+    final canAppoint = a.can(Permission.manageMembers);
+    final canPassLead =
+        !a.isCore &&
+        a.me.roleId == DefaultRoles.domainLead &&
+        a.me.domainId == domainId;
     final members =
         ref
             .watch(membersProvider)
@@ -265,7 +273,7 @@ class DomainDetailScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (iLead || canAssign || canPost) ...[
+                if (iLead || canAssign || canPost || canAppoint) ...[
                   Wrap(
                     spacing: Gap.sm,
                     runSpacing: Gap.sm,
@@ -290,6 +298,21 @@ class DomainDetailScreen extends ConsumerWidget {
                           icon: const Icon(Icons.campaign_rounded),
                           label: const Text('Announce'),
                         ),
+                      if (canAppoint)
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              showAppointLeadSheet(context, domain),
+                          icon: const Icon(Icons.manage_accounts_rounded),
+                          label: const Text('Change lead'),
+                        ),
+                      if (canPassLead)
+                        OutlinedButton.icon(
+                          onPressed: () => showHandoverSheet(context),
+                          icon: const Icon(
+                            Icons.swap_horizontal_circle_rounded,
+                          ),
+                          label: const Text('Hand over lead'),
+                        ),
                     ],
                   ),
                   gap(),
@@ -304,7 +327,11 @@ class DomainDetailScreen extends ConsumerWidget {
                           leading: Avatar(m.name),
                           title: Text(m.name),
                           subtitle: Text(
-                            m.leads(domainId) ? 'Domain lead' : 'Member',
+                            m.roleId == DefaultRoles.domainLead ||
+                                    m.roleId == DefaultRoles.member
+                                ? (m.leads(domainId) ? 'Domain lead' : 'Member')
+                                : '${ref.watch(roleMapProvider)[m.roleId]?.name ?? m.roleId}'
+                                      '${m.leads(domainId) ? ' · leads this domain' : ''}',
                           ),
                           onTap: () => context.push('/people/${m.id}'),
                         ),

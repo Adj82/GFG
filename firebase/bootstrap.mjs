@@ -122,9 +122,10 @@ async function inviteList() {
     const domainId = inv.domainId ?? null;
     if (domainId && !domainIds.has(domainId)) { log(`skip ${email}: unknown domain "${domainId}"`); continue; }
     const role = setup.roles.find((r) => r.id === inv.roleId);
-    const department = role.scope === 'department'
-      ? (inv.roleId === 'technical_head' ? 'technical' : 'nonTechnical')
-      : (domainId ? setup.domains.find((d) => d.id === domainId).department : null);
+    const HEAD_DEPT = { technical_head: 'technical', event_head: 'nonTechnical',
+      sponsorship_head: 'nonTechnical', marketing_head: 'nonTechnical' };
+    const department = HEAD_DEPT[inv.roleId]
+      ?? (domainId ? setup.domains.find((d) => d.id === domainId).department : null);
     const leadOf = (inv.leadOf ?? []).filter((id) => {
       if (domainIds.has(id)) return true;
       log(`${email}: unknown domain "${id}" in leadOf, skipped`);

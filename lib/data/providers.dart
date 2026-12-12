@@ -330,7 +330,12 @@ final accessProvider = Provider<Access?>((ref) {
   if (me == null || !me.isActive) return null;
   final role = ref.watch(roleMapProvider)[me.roleId];
   if (role == null) return null;
-  return Access(me: me, role: role, domains: ref.watch(domainMapProvider));
+  return Access(
+    me: me,
+    role: role,
+    domains: ref.watch(domainMapProvider),
+    roles: ref.watch(roleMapProvider),
+  );
 });
 
 /// Convenience for screens that only render inside the signed-in shell.

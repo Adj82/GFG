@@ -162,6 +162,96 @@ void main() {
     expect(c.read(organizationProvider)!.currentTerm, '2027–28');
   });
 
+  test(
+    'a core member hands their seat to anyone; core can not swap seats',
+    () async {
+      final c = await _boot();
+      await _as(c, '2205162'); // Event Head
+      final members = c.read(membersProvider);
+      final me = c.read(currentMemberProvider)!;
+      final other = members.firstWhere((m) => m.rollNo == '2205170');
+      final lead = members.firstWhere((m) => m.rollNo == '2205211');
+      final plain = members.firstWhere((m) => m.rollNo == '2305318');
+      expect(
+        () => c.read(peopleActionsProvider).handOver(other),
+        throwsStateError,
+      ); // another core member
+      await c.read(peopleActionsProvider).handOver(plain);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final after = {for (final m in c.read(membersProvider)) m.id: m};
+      expect(after[plain.id]!.roleId, 'event_head');
+      expect(after[plain.id]!.department, Department.nonTechnical);
+      expect(after[me.id]!.roleId, 'member');
+      expect(
+        after[me.id]!.history.any((h) => h.roleId == 'event_head'),
+        isTrue,
+      );
+      expect(lead.roleId, 'domain_lead');
+      expect(
+        c.read(auditProvider).any((a) => a.action == 'member.handover'),
+        isTrue,
+      );
+    },
+  );
+
+  test('a lead hands over to a member of their own domain only', () async {
+    final c = await _boot();
+    await _as(c, '2205211'); // App lead
+    final members = c.read(membersProvider);
+    final me = c.read(currentMemberProvider)!;
+    final mine = members.firstWhere(
+      (m) => m.roleId == 'member' && m.domainId == me.domainId,
+    );
+    final elsewhere = members.firstWhere(
+      (m) => m.roleId == 'member' && m.domainId != me.domainId,
+    );
+    expect(
+      () => c.read(peopleActionsProvider).handOver(elsewhere),
+      throwsStateError,
+    );
+    await c.read(peopleActionsProvider).handOver(mine);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final after = {for (final m in c.read(membersProvider)) m.id: m};
+    expect(after[mine.id]!.roleId, 'domain_lead');
+    expect(after[mine.id]!.domainId, me.domainId);
+    expect(after[me.id]!.roleId, 'member');
+    expect(after[me.id]!.domainId, me.domainId);
+  });
+
+  test(
+    'core appoints a lead for any domain; only the President touches core',
+    () async {
+      final c = await _boot();
+      await _as(c, '2205162'); // Event Head
+      final members = c.read(membersProvider);
+      final domains = c.read(domainsProvider);
+      final plain = members.firstWhere((m) => m.rollNo == '2305318');
+      final app = domains.firstWhere((d) => d.id == 'web');
+      final oldLead = members.where(
+        (m) => m.roleId == 'domain_lead' && m.domainId == 'web',
+      );
+      await c.read(peopleActionsProvider).appointLead(app, plain);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final after = {for (final m in c.read(membersProvider)) m.id: m};
+      expect(after[plain.id]!.roleId, 'domain_lead');
+      expect(after[plain.id]!.domainId, 'web');
+      for (final o in oldLead) {
+        expect(after[o.id]!.roleId, 'member');
+      }
+      final president = members.firstWhere((m) => m.rollNo == '2105101');
+      expect(
+        () => c
+            .read(peopleActionsProvider)
+            .changeRole(president, roleId: 'member'),
+        throwsStateError,
+      );
+      expect(
+        () => c.read(peopleActionsProvider).setDisabled(president, true),
+        throwsStateError,
+      );
+    },
+  );
+
   test('a join request reaches the lead and the whole core team', () async {
     final c = await _boot();
     await c

@@ -87,8 +87,8 @@ class MoreScreen extends ConsumerWidget {
       if (a.can(Permission.manageTerm))
         const _Item(
           Icons.swap_horizontal_circle_rounded,
-          'Term handover',
-          'Pass the baton, keep the history',
+          'Start a new term',
+          'Reset every office at once (President)',
           '/handover',
         ),
     ];

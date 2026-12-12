@@ -277,10 +277,18 @@ void main() {
         }
 
         final core = acc('2205162'); // Event Head
-        for (final roll in ['2105101', '2205211', '2305318', '2205140']) {
+        for (final roll in ['2205211', '2305318']) {
           expect(core.canSuspend(d.byRoll[roll]!), isTrue, reason: roll);
         }
-        expect(core.canSuspend(d.byRoll['2205162']!), isFalse);
+        expect(core.canSuspend(d.byRoll['2205162']!), isFalse); // themselves
+        // Only the President touches core members.
+        expect(core.canSuspend(d.byRoll['2105101']!), isFalse);
+        expect(core.canSuspend(d.byRoll['2205140']!), isFalse);
+        expect(acc('2105101').canSuspend(d.byRoll['2205162']!), isTrue);
+        expect(core.canChangeRole(d.byRoll['2105101']!), isFalse);
+        expect(core.canAssignRole('president'), isFalse);
+        expect(core.canAssignRole('domain_lead'), isTrue);
+        expect(acc('2105101').canAssignRole('technical_head'), isTrue);
 
         final appLead = acc('2205211');
         final appMember = d.byRoll['2305318']!;

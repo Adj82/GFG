@@ -61,9 +61,18 @@ service cloud.firestore {
         return can('approveMembers') &&
           (can('viewAllDomains') || role().scope == 'society' || reaches(domainId));
       }
-      // Core can suspend anyone; a lead only plain members of their domain.
+      // Core seats: President, VP and the heads. Only the President (manageCore)
+      // appoints, removes or suspends them; they can still hand their own seat on.
+      function roleTier(roleId) {
+        return get(path('roles', roleId)).data.get('tier', 'member');
+      }
+      function isCoreRole(roleId) {
+        return roleTier(roleId) in ['leadership', 'core'];
+      }
+      // Core can suspend anyone but other core members; a lead only plain
+      // members of their domain. The President can suspend core members too.
       function canSuspend(target) {
-        return can('suspendAnyone') ||
+        return (can('suspendAnyone') && (can('manageCore') || !isCoreRole(target.roleId))) ||
           (can('suspendMembers') && target.roleId == 'member' &&
            target.get('domainId', null) != null &&
            target.domainId == me().get('domainId', null));
@@ -79,8 +88,9 @@ service cloud.firestore {
       // ── Organisation, domains, roles ─────────────────────────────────────
       match /meta/{id} {
         allow read: if signedIn();
-        // Recruitment switch (manageMembers) and term handover (manageTerm).
-        allow update: if canAny(['manageMembers', 'manageTerm']);
+        // Recruitment switch (manageMembers); term fields only by manageTerm.
+        allow update: if can('manageTerm') ||
+          (can('manageMembers') && !changes(['currentTerm', 'termStartedAt']));
         allow create, delete: if false;
       }
       match /domains/{id} {
@@ -95,8 +105,73 @@ service cloud.firestore {
       // ── Invites: leads and core added before their first sign-in ─────────
       match /invites/{inviteEmail} {
         allow read: if signedIn() && (email() == inviteEmail || can('manageMembers'));
-        allow create: if can('manageMembers') && request.resource.data.id == inviteEmail;
+        allow create: if can('manageMembers') && request.resource.data.id == inviteEmail &&
+          (can('manageCore') || !isCoreRole(request.resource.data.roleId));
         allow delete: if can('manageMembers') || (signedIn() && email() == inviteEmail);
+      }
+
+      // A core member hands their seat to any active non-core member; a lead
+      // hands theirs to a plain member of their own domain. The leaver's write
+      // names the successor (handedOverTo) and is only allowed if the
+      // successor's write in the same batch gives them exactly this seat.
+      function stepsDown(uid) {
+        let to = request.resource.data.get('handedOverTo', null);
+        let tier = roleTier(resource.data.roleId);
+        return request.resource.data.roleId == 'member' &&
+          to is string && to != uid &&
+          tier in ['leadership', 'core', 'lead'] &&
+          onlyChanges(['roleId', 'department', 'leadOf', 'history', 'handedOverTo']) &&
+          get(path('members', to)).data.status == 'active' &&
+          getAfter(path('members', to)).data.roleId == resource.data.roleId &&
+          (tier == 'lead'
+            ? (roleTier(get(path('members', to)).data.roleId) == 'member' &&
+               get(path('members', to)).data.get('domainId', null) == resource.data.get('domainId', null))
+            : !isCoreRole(get(path('members', to)).data.roleId));
+      }
+      function takesOver(uid) {
+        return resource.data.status == 'active' &&
+          roleTier(me().roleId) in ['leadership', 'core', 'lead'] &&
+          getAfter(path('members', request.auth.uid)).data.roleId == 'member' &&
+          getAfter(path('members', request.auth.uid)).data.get('handedOverTo', null) == uid &&
+          request.resource.data.roleId == me().roleId &&
+          onlyChanges(['roleId', 'department', 'leadOf', 'history']);
+      }
+
+      // Everything below needs an active member; has() skips re-checking that
+      // (rules allow only ~1000 expressions per request, so this stays lean).
+      function has(permission) { return permission in role().permissions; }
+      function staffUpdate(uid) {
+        let r = role();
+        let target = resource.data;
+        let after = request.resource.data;
+        let isMe = request.auth.uid == uid;
+        return
+          // Handing a seat over is one batch of two writes: the holder steps
+          // down to member, and the successor takes exactly that seat.
+          (after.roleId != target.roleId &&
+            ((isMe && stepsDown(uid)) || (!isMe && takesOver(uid))))
+          // A reviewer accepts or declines a pending applicant.
+          || (target.status == 'pending' && has('approveMembers') &&
+              (has('viewAllDomains') || r.scope == 'society' || reaches(target.get('domainId', null))) &&
+              (has('viewAllDomains') || r.scope == 'society' || reaches(after.get('domainId', null))) &&
+              after.status in ['active', 'rejected'] &&
+              onlyChanges(['status', 'domainId']))
+          // Suspend or restore. Never yourself. Core members are the President's.
+          || (!isMe && after.status in ['active', 'disabled'] &&
+              onlyChanges(['status', 'disabledAt']) &&
+              ((has('suspendAnyone') && (has('manageCore') || !isCoreRole(target.roleId))) ||
+               (has('suspendMembers') && target.roleId == 'member' &&
+                target.get('domainId', null) != null &&
+                target.domainId == me().get('domainId', null))))
+          // Role changes. Core seats are the President's to give or take away.
+          || (has('manageMembers') && !isMe &&
+              (has('manageCore') || (!isCoreRole(target.roleId) && !isCoreRole(after.roleId))) &&
+              onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt', 'leadOf']))
+          // Extra domains someone leads (display only; grants nothing).
+          || (has('manageMembers') && onlyChanges(['leadOf']))
+          // Starting a new term resets every office (President only).
+          || (has('manageTerm') &&
+              onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt', 'leadOf']));
       }
 
       // ── Members ──────────────────────────────────────────────────────────
@@ -122,22 +197,7 @@ service cloud.firestore {
           (request.auth.uid == uid && isMember() &&
             onlyChanges(['name', 'phone', 'year', 'branch', 'bio', 'skills',
                          'github', 'linkedin']))
-          // A reviewer accepts or declines a pending applicant.
-          || (resource.data.status == 'pending' && canReview(resource.data.get('domainId', null)) &&
-              canReview(request.resource.data.get('domainId', null)) &&
-              request.resource.data.status in ['active', 'rejected'] &&
-              onlyChanges(['status', 'domainId']))
-          // Suspend or restore. Never yourself.
-          || (request.auth.uid != uid && canSuspend(resource.data) &&
-              request.resource.data.status in ['active', 'disabled'] &&
-              onlyChanges(['status', 'disabledAt']))
-          // Role changes and term handover.
-          || (can('manageMembers') && request.auth.uid != uid &&
-              onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt']))
-          // Extra domains someone leads (display only; grants nothing).
-          || (can('manageMembers') && onlyChanges(['leadOf']))
-          || (can('manageTerm') &&
-              onlyChanges(['roleId', 'domainId', 'department', 'history', 'status', 'disabledAt', 'leadOf']));
+          || (isActive() && staffUpdate(uid));
         allow delete: if false;               // history is never deleted
       }
 
